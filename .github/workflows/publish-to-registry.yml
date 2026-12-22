@@ -5,7 +5,8 @@
 #
 # Triggered manually. Requires:
 #   - FILE_REGISTRY_CANISTER_ID (repository variable)
-#   - DFX_IDENTITY_PEM (repository secret — controller/publisher PEM key)
+#   - DFX_IDENTITY_PEM (repository secret — controller/publisher PEM key; the
+#     name is older than the move to icp-cli)
 #
 # Each codex directory must contain a manifest.json with a "version" field.
 #
@@ -21,18 +22,11 @@ on:
         required: true
         type: string
         default: "all"
-      network:
-        description: "IC network"
-        required: true
-        type: choice
-        options:
-          - ic
-          - staging
-        default: ic
 
 env:
   PYTHON_VERSION: "3.11"
-  DFX_VERSION: "0.31.0"
+  # icp-cli: an npm version (npm view @icp-sdk/icp-cli versions), as in realms-gos CI.
+  ICP_CLI_VERSION: "1.11.0"
 
 jobs:
   publish:
@@ -47,17 +41,18 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      - name: Install dfx
-        uses: dfinity/setup-dfx@main
-        with:
-          dfx-version: ${{ env.DFX_VERSION }}
+      - name: Install icp-cli
+        run: npm install -g "@icp-sdk/icp-cli@${ICP_CLI_VERSION}"
 
-      - name: Configure dfx identity
+      - name: Configure the publisher identity
+        env:
+          IDENTITY_PEM: ${{ secrets.DFX_IDENTITY_PEM }}
         run: |
-          mkdir -p ~/.config/dfx/identity/ci
-          echo "${{ secrets.DFX_IDENTITY_PEM }}" > ~/.config/dfx/identity/ci/identity.pem
-          chmod 600 ~/.config/dfx/identity/ci/identity.pem
-          dfx identity use ci
+          pem="$RUNNER_TEMP/identity.pem"
+          (umask 077 && printf '%s\n' "$IDENTITY_PEM" > "$pem")
+          icp identity import ci --from-pem "$pem" --storage plaintext
+          rm -f "$pem"
+          icp identity default ci
 
       - name: Discover codices
         id: discover
@@ -80,7 +75,6 @@ jobs:
       - name: Publish codices to registry
         env:
           REGISTRY_CANISTER: ${{ vars.FILE_REGISTRY_CANISTER_ID }}
-          NETWORK: ${{ inputs.network }}
         run: |
           if [ -z "$REGISTRY_CANISTER" ]; then
             echo "::error::FILE_REGISTRY_CANISTER_ID variable not set"
@@ -121,7 +115,7 @@ jobs:
           ")
             CANDID_ARG="(\"$(echo "$PAYLOAD" | sed 's/\\/\\\\/g; s/"/\\"/g')\")"
             echo "  Uploading manifest.json..."
-            dfx canister call --network "$NETWORK" "$REGISTRY_CANISTER" store_file "$CANDID_ARG" || { echo "::error::Failed to upload manifest.json for ${codex_id}"; FAILED=$((FAILED+1)); continue; }
+            icp canister call "$REGISTRY_CANISTER" store_file "$CANDID_ARG" -n ic || { echo "::error::Failed to upload manifest.json for ${codex_id}"; FAILED=$((FAILED+1)); continue; }
 
             # Upload the hooks (the realm pulls backend/hooks.py)
             CONTENT_B64=$(base64 -w0 "${CODEX_DIR}/backend/hooks.py")
@@ -136,13 +130,13 @@ jobs:
           ")
             CANDID_ARG="(\"$(echo "$PAYLOAD" | sed 's/\\/\\\\/g; s/"/\\"/g')\")"
             echo "  Uploading backend/hooks.py..."
-            dfx canister call --network "$NETWORK" "$REGISTRY_CANISTER" store_file "$CANDID_ARG" || { echo "::error::Failed to upload hooks for ${codex_id}"; FAILED=$((FAILED+1)); continue; }
+            icp canister call "$REGISTRY_CANISTER" store_file "$CANDID_ARG" -n ic || { echo "::error::Failed to upload hooks for ${codex_id}"; FAILED=$((FAILED+1)); continue; }
 
             # Mark namespace as published (atomically makes it visible to queries)
             PUB_PAYLOAD=$(python -c "import json; print(json.dumps({'namespace': '${NAMESPACE}'}))")
             PUB_ARG="(\"$(echo "$PUB_PAYLOAD" | sed 's/\\/\\\\/g; s/"/\\"/g')\")"
             echo "  Publishing namespace ${NAMESPACE}..."
-            dfx canister call --network "$NETWORK" "$REGISTRY_CANISTER" publish_namespace "$PUB_ARG" || { echo "::error::Failed to publish namespace for ${codex_id}"; FAILED=$((FAILED+1)); continue; }
+            icp canister call "$REGISTRY_CANISTER" publish_namespace "$PUB_ARG" -n ic || { echo "::error::Failed to publish namespace for ${codex_id}"; FAILED=$((FAILED+1)); continue; }
 
             echo "  ✅ Published ${codex_id} v${VERSION}"
             PUBLISHED=$((PUBLISHED+1))
@@ -163,7 +157,6 @@ jobs:
           echo "## 📜 Codices Published to Registry" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "**Registry:** \`${{ vars.FILE_REGISTRY_CANISTER_ID }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "**Network:** \`${{ inputs.network }}\`" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
 
           while IFS= read -r codex_id; do
