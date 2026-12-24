@@ -16,8 +16,11 @@ DASHBOARD = "/extensions/member_dashboard"
 
 @hook
 def init(args):
-    """Enforce the codex's registration policy, then seed departments, positions and courts (idempotent)."""
-    wanted = {"open_registration": realm.setting("onboarding.registration.open_registration", True)}
+    """Enforce the codex's registration policy, then seed departments, positions and courts (idempotent).
+
+    Citizens join by invitation: the realm makes whoever joins an active member who votes at once, and it does not yet
+    hold membership back for the deposit and the identity check, so an open registration would let anyone vote."""
+    wanted = {"open_registration": realm.setting("onboarding.registration.open_registration", False)}
     if not realm.info.get("name"):
         wanted["name"] = NAME
     if any(realm.info.get(k) != v for k, v in wanted.items()):

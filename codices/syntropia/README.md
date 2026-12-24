@@ -13,18 +13,23 @@ A **ZK passport** (one person = one citizenship) is optional: a realm that wants
 Syntropia realm sent its citizens to a single outside service as their first step; when that service's domain stopped
 resolving (November 2026) the step became a dead end for everyone.
 
-**What the realm enforces.** The realm makes a citizen an active member when they join; it does not hold membership
-back until these steps are done. `onboarding.identity_requirements` and `membership.activation_requires` in
-`manifest.json` describe what the city asks of its citizens, and nothing in the realm reads them as a gate. Earlier
-versions listed `passport_zk` and `passport_verified` there, which suggested a passport gate that never existed.
+**What the realm enforces.** Citizens join by invitation: `init` keeps registration closed, and an admin hands out
+invitation links or codes (*Role Manager* → *Invitations* → *Generate Invitation*, or `invite_create`). The realm makes a citizen an
+active member when they join, and an active member votes on every realm-wide proposal from the next one that opens; it
+does not hold membership or the vote back until the deposit is paid and the Know-Your-Citizen data is in.
+`onboarding.identity_requirements` and `membership.activation_requires` in `manifest.json` describe what the city asks
+of its citizens, and nothing in the realm reads them as a gate. Earlier versions listed `passport_zk` and
+`passport_verified` there, which suggested a passport gate that never existed, and opened registration to anyone
+(until 1.2.0).
 
-The public dashboard shows a **go-live countdown**, a **live citizen counter**, and progress toward **critical mass**. **Before the production phase, member voting is not executable — only admins (the founders) can make fundamental changes.**
+The public dashboard shows a **go-live countdown**, a **live citizen counter**, and progress toward **critical mass**. **Member voting is open from the launch:** the realm does not yet hold it back until the production phase, which
+`governance.member_voting_enabled_stage` describes and nothing reads.
 
 ## Hooks (`backend/hooks.py`)
 
 | Hook | What it does |
 |------|--------------|
-| `init` | Enforces open registration, names the realm if unnamed, seeds departments, positions and courts |
+| `init` | Keeps registration by invitation, names the realm if unnamed, seeds departments, positions and courts |
 | `on_user_register` | Deposit invoice (a house in a zone) and the three steps to citizenship |
 | `on_stage_change` | Entering beta: membership invoices, payroll, and a request to every citizen to submit their real identity |
 | `assign_quarter` | Home quarter of a joiner: the preferred one if it has room, else the least populated |

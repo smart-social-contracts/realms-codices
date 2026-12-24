@@ -91,6 +91,13 @@ def test_syntropia_onboarding_needs_no_outside_verifier():
     assert op == "notification_send" and "Pay your deposit" in steps and "Passport" not in steps
 
 
+def test_syntropia_init_keeps_registration_by_invitation():
+    _, effects = run("syntropia", "init", status="setup")
+    assert effects[0] == ["realm_configure", {"open_registration": False, "name": "Syntropia"}]
+    _, effects = run("syntropia", "init", name="Neo City", open_registration=True)
+    assert effects[0] == ["realm_configure", {"open_registration": False}]
+
+
 def test_syntropia_deposit_identity_requests_and_quarters():
     _, effects = run("syntropia", "on_user_register", {"user": "bob"})
     assert effects[0][1]["amount"] == 1_000_000
