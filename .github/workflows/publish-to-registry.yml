@@ -83,6 +83,54 @@ jobs:
 
           PUBLISHED=0
           FAILED=0
+          # store_file takes one file in one call, at most 256 KiB of it.
+          MAX_FILE_BYTES=262144
+          # The call's Candid argument goes in a file: a file's content is more than one command-line argument holds.
+          ARG_FILE=$(mktemp)
+
+          # registry_call <method> <JSON>: one call to the registry, with the JSON as its text argument. It fails when
+          # icp fails, or when the registry's reply holds an error (a refusal comes back as {"error": ...} and icp
+          # still exits 0).
+          registry_call() {
+            local method="$1" reply
+            printf '%s' "$2" | python -c '
+          import sys
+          text = sys.stdin.read()
+          print("(\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\")")
+          ' > "$ARG_FILE"
+            if ! reply=$(icp canister call "$REGISTRY_CANISTER" "$method" --args-file "$ARG_FILE" -n ic 2>&1); then
+              printf '%s\n' "$reply"
+              return 1
+            fi
+            printf '%s\n' "$reply"
+            printf '%s' "$reply" | python .github/scripts/registry_reply.py
+          }
+
+          # upload <file> <path in the namespace> <content type>: one file into $NAMESPACE.
+          upload() {
+            local file="$1" rel="$2" ct="$3" size payload
+            if [ ! -f "$file" ]; then
+              echo "::error::${codex_id}: ${rel} is missing"
+              return 1
+            fi
+            size=$(wc -c < "$file")
+            if [ "$size" -gt "$MAX_FILE_BYTES" ]; then
+              echo "::error::${codex_id}: ${rel} is ${size} bytes; the registry takes at most ${MAX_FILE_BYTES} in one store_file"
+              return 1
+            fi
+            payload=$(NS="$NAMESPACE" REL="$rel" CT="$ct" FILE="$file" python -c '
+          import base64, json, os
+          with open(os.environ["FILE"], "rb") as f:
+              content = base64.b64encode(f.read()).decode()
+          print(json.dumps({"namespace": os.environ["NS"], "path": os.environ["REL"], "content_b64": content,
+                            "content_type": os.environ["CT"]}))
+          ')
+            echo "  Uploading ${rel}..."
+            registry_call store_file "$payload" || {
+              echo "::error::${codex_id}: the upload of ${rel} failed"
+              return 1
+            }
+          }
 
           while IFS= read -r codex_id; do
             [ -z "$codex_id" ] && continue
@@ -102,41 +150,19 @@ jobs:
             echo "  Namespace: ${NAMESPACE}"
             echo "========================================="
 
-            # Upload manifest.json
-            CONTENT_B64=$(base64 -w0 "${CODEX_DIR}/manifest.json")
-            PAYLOAD=$(python -c "
-          import json
-          print(json.dumps({
-              'namespace': '${NAMESPACE}',
-              'path': 'manifest.json',
-              'content_b64': '${CONTENT_B64}',
-              'content_type': 'application/json'
-          }))
-          ")
-            CANDID_ARG="(\"$(echo "$PAYLOAD" | sed 's/\\/\\\\/g; s/"/\\"/g')\")"
-            echo "  Uploading manifest.json..."
-            icp canister call "$REGISTRY_CANISTER" store_file "$CANDID_ARG" -n ic || { echo "::error::Failed to upload manifest.json for ${codex_id}"; FAILED=$((FAILED+1)); continue; }
-
-            # Upload the hooks (the realm pulls backend/hooks.py)
-            CONTENT_B64=$(base64 -w0 "${CODEX_DIR}/backend/hooks.py")
-            PAYLOAD=$(python -c "
-          import json
-          print(json.dumps({
-              'namespace': '${NAMESPACE}',
-              'path': 'backend/hooks.py',
-              'content_b64': '${CONTENT_B64}',
-              'content_type': 'text/plain'
-          }))
-          ")
-            CANDID_ARG="(\"$(echo "$PAYLOAD" | sed 's/\\/\\\\/g; s/"/\\"/g')\")"
-            echo "  Uploading backend/hooks.py..."
-            icp canister call "$REGISTRY_CANISTER" store_file "$CANDID_ARG" -n ic || { echo "::error::Failed to upload hooks for ${codex_id}"; FAILED=$((FAILED+1)); continue; }
+            # Both files go up (the realm pulls backend/hooks.py), or the namespace is not published.
+            if ! upload "${CODEX_DIR}/manifest.json" manifest.json application/json \
+                || ! upload "${CODEX_DIR}/backend/hooks.py" backend/hooks.py text/plain; then
+              echo "::error::${codex_id} v${VERSION} is not published: a file of it did not reach the registry"
+              FAILED=$((FAILED+1))
+              continue
+            fi
 
             # Mark namespace as published (atomically makes it visible to queries)
-            PUB_PAYLOAD=$(python -c "import json; print(json.dumps({'namespace': '${NAMESPACE}'}))")
-            PUB_ARG="(\"$(echo "$PUB_PAYLOAD" | sed 's/\\/\\\\/g; s/"/\\"/g')\")"
+            PUB_PAYLOAD=$(NS="$NAMESPACE" python -c 'import json, os; print(json.dumps({"namespace": os.environ["NS"]}))')
             echo "  Publishing namespace ${NAMESPACE}..."
-            icp canister call "$REGISTRY_CANISTER" publish_namespace "$PUB_ARG" -n ic || { echo "::error::Failed to publish namespace for ${codex_id}"; FAILED=$((FAILED+1)); continue; }
+            registry_call publish_namespace "$PUB_PAYLOAD" \
+              || { echo "::error::Failed to publish namespace for ${codex_id}"; FAILED=$((FAILED+1)); continue; }
 
             echo "  ✅ Published ${codex_id} v${VERSION}"
             PUBLISHED=$((PUBLISHED+1))
