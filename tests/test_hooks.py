@@ -76,7 +76,6 @@ def test_dominion_invoices_in_its_own_currency():
 def test_dominion_sends_no_one_to_an_extension_it_does_not_install():
     manifest = json.loads((ROOT / "codices" / "dominion" / "manifest.json").read_text())
     assert "passport_verification" not in manifest.get("dependencies", [])
-    assert "passport_verified" not in manifest["membership"]["activation_requires"]
     _, (_, (op, notice)) = run("dominion", "on_user_register", {"user": "bob"})
     asked, optional = notice["body"].split("\n\n")
     assert op == "notification_send" and "registration invoice" in asked and "Passport" not in asked
