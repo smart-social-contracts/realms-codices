@@ -1,6 +1,6 @@
 {
   "id": "syntropia",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "name": "Syntropia",
   "description": "A greenfield codex for a brand-new sovereign smart city built from scratch. Because there is no existing population, new citizens pay a deposit — a house in a zone — and submit Know-Your-Citizen data, reviewed by the Citizenship & Identity department, before the city goes live.",
   "repository": "https://github.com/smart-social-contracts/realms-codices/tree/main/codices/syntropia",
@@ -46,10 +46,7 @@
   "onboarding": {
     "territory_mode": "greenfield",
     "registration": {
-      "open_registration": false,
-      "admin_requires_invite": true,
-      "member_requires_invite": true,
-      "default_profile": "member"
+      "open_registration": false
     },
     "identity_requirements": [
       "deposit_paid",
@@ -66,39 +63,31 @@
       "min": 1
     },
     {
-      "path": "lifecycle.beta_proving_days",
-      "label": "Beta proving period (days)",
-      "description": "Days the realm must spend in beta before going live. Fractions allowed.",
-      "type": "number",
-      "default": 30,
-      "min": 0
-    },
-    {
       "path": "governance.voting_window_days",
       "label": "Voting window (days)",
-      "description": "How long proposals stay open for voting. Fractions allowed (0.0007 ≈ 1 minute).",
+      "description": "How long a proposal stays open for voting. At least a day, so that members see a proposal before it is decided.",
       "type": "number",
       "default": 7,
-      "min": 0.0001
+      "min": 1
     },
     {
       "path": "governance.quorum_percent",
       "label": "Quorum (%)",
-      "description": "Minimum participation for realm-wide proposals to pass.",
+      "description": "Share of the members who must vote for a realm-wide proposal to count. At most half: with more, members who stay away can block every decision, its own change included.",
       "type": "integer",
       "default": 20,
       "min": 0,
-      "max": 100,
+      "max": 50,
       "advanced": true
     },
     {
       "path": "governance.approval_threshold",
       "label": "Approval threshold",
-      "description": "Fraction of decisive votes that must be yes.",
+      "description": "Share of the yes and no votes that the yes votes must exceed: 0.5 is more yes than no. At most 0.9: near unanimity lets one member block every change, its own change included.",
       "type": "number",
       "default": 0.5,
-      "min": 0,
-      "max": 1,
+      "min": 0.5,
+      "max": 0.9,
       "advanced": true
     },
     {
@@ -132,73 +121,36 @@
     "critical_mass": 10000,
     "deposit_amount": 0.01,
     "deposit_label": "a house in a zone",
-    "go_live_target": "2027-01-01T00:00:00",
-    "beta_proving_days": 30,
-    "transitions": {
-      "alpha_to_beta": {
-        "mode": "auto_milestones",
-        "milestones": [
-          "critical_mass"
-        ]
-      },
-      "beta_to_production": {
-        "mode": "admin_vote"
-      }
-    }
+    "go_live_target": "2027-01-01T00:00:00"
   },
   "fees": {
     "registration": 1e-06,
     "deposit": 0.01,
-    "monthly_membership": 5e-07,
-    "proposal_submission": 1e-07
+    "monthly_membership": 5e-07
   },
   "governance": {
     "voting_window_days": 7,
     "quorum_percent": 20,
-    "approval_threshold": 0.5,
-    "member_voting_enabled_stage": "production",
-    "proposal_types": [
-      "codex_change",
-      "treasury_spend"
-    ]
-  },
-  "billing": {
-    "cycle_days": 30,
-    "grace_period_days": 7,
-    "suspension_after_days": 30
+    "approval_threshold": 0.5
   },
   "membership": {
-    "activation_requires": [
-      "deposit_paid",
-      "kyc_submitted"
-    ],
     "invoice_validity_days": 30
   },
   "dashboard": {
     "public": {
-      "profile": "greenfield_smart_city",
       "sections": [
-        "hero",
         "countdown",
         "citizen_counter",
-        "threshold",
-        "lifecycle",
-        "zones_map"
+        "threshold"
       ],
-      "hero": {
-        "show_join_cta": true,
-        "join_label": "Become a citizen"
-      },
       "countdown": {
-        "label": "Time to go-live",
-        "target_field": "lifecycle.go_live_target"
+        "label": "Time to go-live"
       },
       "citizen_counter": {
         "label": "Citizens onboarded"
       },
       "threshold": {
-        "label": "Critical mass",
-        "target_field": "lifecycle.critical_mass"
+        "label": "Critical mass"
       }
     }
   },
@@ -209,7 +161,7 @@
     "departments": [
       {
         "name": "Congress",
-        "description": "Supreme legislative authority. Receives root from the creator at the Beta transition and holds all realm permissions from then on; decides the move to Live by vote.",
+        "description": "Members' representatives: they put the realm's laws, voting rules and configuration to the vote of the whole realm, and propose the officers of its departments.",
         "fund": "DEPT-CONGRESS",
         "permissions": [
           "governance.update",
@@ -371,22 +323,7 @@
         ]
       },
       {
-        "name": "Administration",
-        "description": "Founders and admins — the only actors who can make fundamental changes before go-live.",
-        "fund": "DEPT-ADMIN",
-        "permissions": [
-          "role.assign",
-          "role.revoke",
-          "realm.configure",
-          "extension.install"
-        ],
-        "positions": [
-          {
-            "title": "admin",
-            "headcount": 2,
-            "salary": 4000
-          }
-        ]
+        "name": "Administration"
       }
     ],
     "justice": {

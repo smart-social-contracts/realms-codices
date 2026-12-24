@@ -17,13 +17,12 @@ resolving (November 2026) the step became a dead end for everyone.
 invitation links or codes (*Role Manager* → *Invitations* → *Generate Invitation*, or `invite_create`). The realm makes a citizen an
 active member when they join, and an active member votes on every realm-wide proposal from the next one that opens; it
 does not hold membership or the vote back until the deposit is paid and the Know-Your-Citizen data is in.
-`onboarding.identity_requirements` and `membership.activation_requires` in `manifest.json` describe what the city asks
-of its citizens, and nothing in the realm reads them as a gate. Earlier versions listed `passport_zk` and
-`passport_verified` there, which suggested a passport gate that never existed, and opened registration to anyone
-(until 1.2.0).
+`onboarding.identity_requirements` in `manifest.json` describes what the city asks of its citizens; nothing in the
+realm reads it as a gate. Earlier versions listed `passport_zk` and `passport_verified` there, which suggested a
+passport gate that never existed, and opened registration to anyone (until 1.2.0).
 
-The public dashboard shows a **go-live countdown**, a **live citizen counter**, and progress toward **critical mass**. **Member voting is open from the launch:** the realm does not yet hold it back until the production phase, which
-`governance.member_voting_enabled_stage` describes and nothing reads.
+The public dashboard shows a **go-live countdown**, a **live citizen counter**, and progress toward **critical mass**.
+**Member voting is open from the launch**, in every phase.
 
 ## Hooks (`backend/hooks.py`)
 
@@ -35,7 +34,20 @@ The public dashboard shows a **go-live countdown**, a **live citizen counter**, 
 | `assign_quarter` | Home quarter of a joiner: the preferred one if it has room, else the least populated |
 
 Identity submission and review are realm operations (`identity_submit`, `identity_review`); invoice
-accounting is done by the realm's treasury.
+accounting is done by the realm's treasury. `on_stage_change` acts at `beta`, which no operation of the realm reaches
+yet: only the launch changes the stage, to `alpha`.
+
+## Settings
+
+- The realm applies `governance` when the codex is installed in setup: `voting_window_days`, `quorum_percent` and
+  `approval_threshold` become the realm's voting rules, which the founder may still change before the launch. It also
+  applies the departments, policies, seats and courts of `seed`.
+- The hooks read `onboarding.registration.open_registration`, `fees`, `lifecycle.deposit_amount` and `deposit_label`,
+  `membership.invoice_validity_days` and `quarter.max_population`.
+- The public dashboard shows `dashboard.public` and `lifecycle.critical_mass` and `go_live_target`. Nothing moves the
+  city to beta at critical mass, nor live at that date.
+- `parameters` lists what a founder is meant to tune, with the ranges this codex advises. No setup wizard reads it
+  yet, and the realm accepts any value `governance_update` accepts.
 
 ## Territory mode
 
