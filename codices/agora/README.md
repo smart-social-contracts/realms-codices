@@ -42,6 +42,8 @@ seat does not change it by itself. In that order Justice cannot fill a new seat 
 
 ## Who decides
 
+Who may do what follows what most parliamentary democracies do today.
+
 - **Parliament** proposes the laws, voting rules and taxes, which the whole realm votes on. It appoints the Government
   while that has too few ministers to decide, and by a proposal of its own it can at any time remove a minister, appoint
   one or adopt the budget of Economy.
@@ -49,17 +51,20 @@ seat does not change it by itself. In that order Justice cannot fill a new seat 
   vote and Parliament fills it. Being above Justice, Parliament can also remove a
   judge or decide a payment from Justice's fund. It has no part in a verdict: only a judge of the court issues one.
 - **The Government** adds members (`user_add` or `user_import` with `"department": "Government"`), runs tenders, decides
-  who joins its ranks, and can decide in the place of Economy.
-- **Economy** collects taxes, drafts budgets and makes the payments from its fund. Once a budget is adopted, the realm
-  refuses a payment above its line.
+  who joins its ranks, and can decide in the place of Economy. A minister alone answers applications, grants and revokes
+  licences, verifies identities and scores bids.
+- **Economy** collects taxes, values land for them, drafts budgets and makes the payments from its fund. Once a budget is
+  adopted, the realm refuses a payment above its line.
 - **Justice** takes in disputes and rules on them. To rule, a judge also needs a seat in a court (`judge_appoint`), which
-  the whole realm votes on.
+  the whole realm votes on. All the judges together can suspend or ban a member (`user_set_status` with
+  `"department": "Justice"`), and one judge can freeze a parcel in dispute.
 - **The whole realm** decides the rest, by a vote of all members under the realm's voting rules: payments from the
   General fund, codex and extension installs, the configuration, roles and profiles, and who sits in Parliament while it
   has too few representatives to decide. It can also carry anything a department decides.
 - **One officer** proposes, and changes nothing until enough of the department agree. Everyday work the realm does not
-  put to a vote stays one officer's: cases, tax assessments, invoices, a member's details. No seat hands out invitation
-  codes; whoever holds the founder's `admin` profile can still invite.
+  put to a vote stays one officer's: applications, licences, cases, tax assessments, invoices, a member's details. Each
+  department keeps its own documents. No seat hands out invitation codes, since one officer could then add members
+  without a vote; whoever holds the founder's `admin` profile can still invite.
 - **In setup** the founder decides what the root decides. Seat Parliament, and it appoints the Government and the judges:
   once more than half of it is seated, that is Parliament's vote and no longer the founder's.
 
@@ -73,9 +78,12 @@ Agora is meant to work like this, but the realm's software has no way to say it 
   starts with, more than half is 4, which is two thirds already.
 - **Only Parliament appoints judges.** A department decides on its own seats, so a full bench that is unanimous can add
   one and fill it. One judge against stops that, and Parliament can undo it.
-- **Parliament passes laws.** Voting rules, taxes and codex installs are the root's decisions, so Parliament proposes them
-  and all members vote. The same goes for a judge's seat in a court: Parliament appoints the judge to Justice, and all
-  members vote on the court where they sit.
+- **Parliament passes laws, and members vote in elections only.** Voting rules, taxes, loans and codex installs are the
+  root's decisions, so Parliament proposes them and all members vote. The same goes for payments from the General fund,
+  which the Government is to make within the budget, and for a judge's seat in a court: Parliament appoints the judge to
+  Justice, and all members vote on the court where they sit.
+- **Two thirds of Parliament and two thirds of the Senate change the basic rules:** what each body may do, how its seats
+  are filled, and this rule. Here Parliament cannot insist against the Senate.
 - **Only Parliament approves the budget.** It can, but Economy can also adopt a budget for its own fund by itself.
 - **Justice strikes down laws.** A verdict binds the parties to a case; undoing a law takes a vote of all members.
 - **A Senate stands beside Parliament,** with the same number of seats for every quarter. A law needs both chambers; if

@@ -16,7 +16,8 @@ DASHBOARD = "/extensions/member_dashboard"
 # must agree, or all of them where `unanimous` says so (see `policy`). A seat may do what `permissions` lists; whatever
 # the realm puts to a vote, one officer only proposes. A department with a `parent` stands under it, and the parent may
 # decide in its place: that is how Parliament appoints and removes the Government and the judges. A parent comes before
-# the departments under it.
+# the departments under it. Who may do what follows what most parliamentary democracies do today: the Government
+# answers applications and grants licences, Economy values land for its taxes, and the courts suspend or ban a member.
 DEPARTMENTS = [
     {
         "name": "Parliament",
@@ -24,18 +25,20 @@ DEPARTMENTS = [
                        "and appoint and remove the Government and the judges.",
         "fund": "DEPT-PARLIAMENT",
         "permissions": ["codex.revert", "governance.update", "tax.manage", "org.set_policy", "org.appoint",
-                        "org.expel", "proposal.manage", "treasury.view"],
+                        "org.expel", "proposal.manage", "treasury.view", "document.manage"],
         "positions": [{"title": "speaker", "headcount": 1, "salary": 5000},
                       {"title": "representative", "headcount": 5, "salary": 4000}],
     },
     {
         "name": "Government",
         "parent": "Parliament",
-        "description": "Runs the realm's services: the population register, public works, land, tenders and the "
-                       "enforcement of verdicts.",
+        "description": "Runs the realm's services: the population register, applications, licences, public works, "
+                       "land, tenders and the enforcement of verdicts.",
         "fund": "DEPT-GOVERNMENT",
-        "permissions": ["org.appoint", "user.add", "user.view", "user.edit", "tender.manage", "nft.mint",
-                        "enforcement.record", "enforcement.escalate", "treasury.view", "transfer.create"],
+        "permissions": ["org.appoint", "user.add", "user.view", "user.edit", "identity.review", "attribute.review",
+                        "request.decide", "license.issue", "license.revoke", "tender.manage", "bid.evaluate",
+                        "nft.mint", "enforcement.record", "enforcement.escalate", "treasury.view", "transfer.create",
+                        "document.manage", "notification.send"],
         "positions": [{"title": "prime_minister", "headcount": 1, "salary": 5000},
                       {"title": "minister", "headcount": 4, "salary": 4500}],
     },
@@ -44,20 +47,23 @@ DEPARTMENTS = [
         "parent": "Government",
         "description": "The realm's money: treasury, budgets, taxes and their collection.",
         "fund": "DEPT-ECONOMY",
-        "permissions": ["treasury.view", "treasury.manage", "transfer.create", "tax.assess", "org.manage_budget"],
+        "permissions": ["treasury.view", "treasury.manage", "transfer.create", "transfer.delete", "tax.assess",
+                        "land.assess", "invoice.refresh", "org.manage_budget", "document.manage"],
         "positions": [{"title": "treasurer", "headcount": 1, "salary": 4500},
                       {"title": "tax_officer", "headcount": 4, "salary": 2800}],
     },
     {
         "name": "Justice",
         "parent": "Parliament",
-        "description": "The courts: they resolve disputes and issue verdicts, apart from the Government.",
+        "description": "The courts: they resolve disputes, issue verdicts and suspend or ban members, apart from the "
+                       "Government.",
         "fund": "DEPT-JUSTICE",
         # With a seat free the judges cannot pass a vote, so Parliament fills it.
         "unanimous": True,
         "permissions": ["dispute.view_all", "dispute.accept", "dispute.reject", "dispute.assign", "evidence.evaluate",
                         "resolution.draft", "resolution.issue", "resolution.finalize", "resolution.query",
-                        "appeal.allow", "fine.apply"],
+                        "resolution.modify_terms", "resolution.link_contract", "appeal.allow", "fine.apply",
+                        "nft.freeze", "user.update_status", "document.manage", "notification.send"],
         "positions": [{"title": "judge", "headcount": 3, "salary": 5000}],
     },
 ]
