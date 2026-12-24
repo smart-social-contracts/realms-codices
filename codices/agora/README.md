@@ -107,6 +107,9 @@ today:
 - **Only Parliament approves the budget.** It can, but Economy can also adopt a budget for its own fund by itself.
 - **Only a court suspends or bans a member.** Parliament may decide in the place of Justice, so if the judges could, a
   majority in Parliament could ban its opponents.
+- **A judge is removed only for a cause, by a court.** Parliament's ordinary vote does it today, because Justice is
+  under it. In Germany it takes a court's decision (Grundgesetz, Art. 97), and in Spain a cause the law names (Constitución,
+  Art. 117).
 - **Justice strikes down laws.** A verdict binds the parties to a case; undoing a law takes a vote of all members.
 - **A Senate stands beside Parliament,** with the same number of seats for every quarter. A law needs both chambers; if
   the Senate rejects it, Parliament can still pass it with two thirds of its seats. In Germany that takes two thirds or

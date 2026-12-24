@@ -93,6 +93,11 @@ ECONOMY = {
 # it takes a final judgment to lose the vote (Ley Orgánica 5/1985, Art. 3), in Germany a conviction to lose the right to
 # hold office (Strafgesetzbuch § 45). But Parliament stands above Justice and may decide in its place, so a majority in
 # Parliament could ban its opponents.
+#
+# Nor is a judge harder to remove than to appoint, for the same reason: Parliament's ordinary vote does both. Elsewhere
+# it takes more. Germany: only a court's decision (GG Art. 97). Spain: only for a cause the law names (CE Art. 117).
+# United States: impeachment, with two thirds of the Senate (Constitution, Art. I, section 3). United Kingdom: both
+# Houses, for a senior judge (Senior Courts Act 1981, section 11).
 JUSTICE = {
     "name": "Justice",
     "parent": "Parliament",
