@@ -12,6 +12,20 @@ The realm follows the standard lifecycle (`alpha → beta → production → …
 | `on_user_register` | Alpha: a welcome notice, nothing to pay. Beta/production: registration invoice + notice |
 | `on_stage_change` | Entering beta: membership invoice for every non-admin member, payroll for each salaried department |
 
+`on_stage_change` bills at `beta`, which no operation of the realm reaches yet: only the launch changes the stage,
+to `alpha`.
+
+## Settings
+
+- The realm applies `governance` when the codex is installed in setup: `voting_window_days`, `quorum_percent` and
+  `approval_threshold` become the realm's voting rules, which the founder may still change before the launch. It also
+  applies the departments, policies, seats and courts of `seed`.
+- The hooks read `onboarding.registration.open_registration`, `fees` and `membership.invoice_validity_days`.
+- The public dashboard shows `dashboard.public` and `lifecycle.population_target`. Nothing holds the realm to that
+  target.
+- `parameters` lists what a founder is meant to tune, with the ranges this codex advises. No setup wizard reads it
+  yet, and the realm accepts any value `governance_update` accepts.
+
 ## Territory mode
 
 `incumbent` (`manifest.json → onboarding.territory_mode`). Informational: the realm does not read it.

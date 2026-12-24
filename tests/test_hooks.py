@@ -60,8 +60,11 @@ def test_agora_init_seeds_departments_and_courts_top_down():
 
 
 def test_agora_beta_bills_members_but_not_admins_and_runs_payroll():
+    manifest = json.loads((ROOT / "codices" / "agora" / "manifest.json").read_text())
+    salaried = [d for d in manifest["seed"]["departments"]
+                if d.get("fund") and any(p.get("salary") for p in d["positions"])]
     result, effects = run("agora", "on_stage_change", {"stage": "beta"})
-    assert result == {"invoiced": 1} and ops(effects).count("payroll_run") == 8
+    assert result == {"invoiced": 1} and ops(effects).count("payroll_run") == len(salaried)
     assert run("agora", "on_stage_change", {"stage": "production"})[1] == []
 
 
