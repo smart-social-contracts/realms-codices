@@ -24,7 +24,10 @@ def manifest(codex):
 def departments(codex):
     """Those of the manifest's seed and, for Agora, those its hooks create."""
     seeded = (manifest(codex).get("seed") or {}).get("departments", [])
-    return seeded + (hooks(codex)["DEPARTMENTS"] if codex == "agora" else [])
+    if codex != "agora":
+        return seeded
+    agora = hooks(codex)
+    return seeded + [{**d, "policy": agora["policy"](d)} for d in agora["DEPARTMENTS"]]
 
 
 def seats(department):

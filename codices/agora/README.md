@@ -22,20 +22,32 @@ its key: `init` runs again on every install and leaves alone the ones that exist
 
 ```text
 Administration        the root department, which every realm starts with: a vote of all members
-├── Parliament        6 seats, 4 must agree
-│   └── Government    5 seats, 3 must agree
-│       └── Economy   5 seats, 2 must agree
-└── Justice           3 seats, 2 must agree
+└── Parliament        6 seats to start with, more than half must agree
+    ├── Government    5 seats, more than half
+    │   └── Economy   5 seats, more than half
+    └── Justice       3 seats, all of them
 ```
 
-A department may decide in the place of the ones under it. That is why the Government stands under Parliament: it lets
-Parliament appoint and remove it.
+A department may decide in the place of the ones under it. That is why the Government and Justice stand under Parliament:
+it lets Parliament appoint and remove ministers and judges.
+
+### How many seats
+
+The numbers are a start for a small realm, not a rule: a realm of thousands may want 200 judges. The codex works out how
+many must agree from the seats, so changing a `headcount` in `DEPARTMENTS` is enough before the departments exist.
+
+Afterwards a vote changes them, of the department or of one above it, in two steps: first `department_set_policy` with the
+new count, then `position_edit` with the new `headcount`. The realm keeps the count as a number ("4 of 6"), so a new
+seat does not change it by itself. In that order Justice cannot fill a new seat in between.
 
 ## Who decides
 
 - **Parliament** proposes the laws, voting rules and taxes, which the whole realm votes on. It appoints the Government
   while that has too few ministers to decide, and by a proposal of its own it can at any time remove a minister, appoint
   one or adopt the budget of Economy.
+- **Parliament also appoints the judges.** Justice decides by all of its seats, so while one is free it can pass no
+  vote and Parliament fills it. Being above Justice, Parliament can also remove a
+  judge or decide a payment from Justice's fund. It has no part in a verdict: only a judge of the court issues one.
 - **The Government** adds members (`user_add` or `user_import` with `"department": "Government"`), runs tenders, decides
   who joins its ranks, and can decide in the place of Economy.
 - **Economy** collects taxes, drafts budgets and makes the payments from its fund. Once a budget is adopted, the realm
@@ -43,24 +55,28 @@ Parliament appoint and remove it.
 - **Justice** takes in disputes and rules on them. To rule, a judge also needs a seat in a court (`judge_appoint`), which
   the whole realm votes on.
 - **The whole realm** decides the rest, by a vote of all members under the realm's voting rules: payments from the
-  General fund, codex and extension installs, the configuration, roles and profiles, and who sits in Parliament or
-  Justice while they have too few officers to decide. It can also carry anything a department decides.
+  General fund, codex and extension installs, the configuration, roles and profiles, and who sits in Parliament while it
+  has too few representatives to decide. It can also carry anything a department decides.
 - **One officer** proposes, and changes nothing until enough of the department agree. Everyday work the realm does not
   put to a vote stays one officer's: cases, tax assessments, invoices, a member's details. No seat hands out invitation
   codes; whoever holds the founder's `admin` profile can still invite.
-- **In setup** the founder decides what the root decides. Seat Parliament, and it appoints the Government: from its
-  fourth member on, that is Parliament's vote and no longer the founder's.
+- **In setup** the founder decides what the root decides. Seat Parliament, and it appoints the Government and the judges:
+  once more than half of it is seated, that is Parliament's vote and no longer the founder's.
 
 ### What the realm does not hold yet
 
 Agora is meant to work like this, but the realm's software has no way to say it today:
 
+- **The seats follow the number of members.** Someone has to put the change to a vote.
+- **Only Parliament appoints judges.** A department decides on its own seats, so a full bench that is unanimous can add
+  one and fill it. One judge against stops that, and Parliament can undo it.
 - **Parliament passes laws.** Voting rules, taxes and codex installs are the root's decisions, so Parliament proposes them
-  and all members vote. The same goes for confirming a judge's seat in a court.
+  and all members vote. The same goes for a judge's seat in a court: Parliament appoints the judge to Justice, and all
+  members vote on the court where they sit.
 - **Only Parliament approves the budget.** It can, but Economy can also adopt a budget for its own fund by itself.
 - **Justice strikes down laws.** A verdict binds the parties to a case; undoing a law takes a vote of all members.
-- **Members elect Parliament.** Once four seats are filled, Parliament decides who fills its other seats. Members can still
-  appoint or remove a representative by a realm-wide proposal. A seat has no term.
+- **Members elect Parliament.** Once more than half of its seats are filled, Parliament decides who fills its other
+  seats. Members can still appoint or remove a representative by a realm-wide proposal. A seat has no term.
 
 ## Settings
 

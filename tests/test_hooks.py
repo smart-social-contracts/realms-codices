@@ -61,10 +61,16 @@ def test_agora_init_creates_its_departments_and_courts_each_after_its_parent():
     created = [a["department"] for op, a in effects if op == "department_create"]
     assert created == ["Parliament", "Government", "Economy", "Justice"]
     under = {a["department"]: a["parent"] for op, a in effects if op == "department_edit"}
-    assert under == {"Government": "Parliament", "Economy": "Government"}
+    assert under == {"Government": "Parliament", "Economy": "Government", "Justice": "Parliament"}
     courts = [a for op, a in effects if op == "court_create"]
     assert [c["name"] for c in courts] == ["Supreme Court", "Court of Appeals", "District Court"]
     assert courts[0]["parent"] == "" and courts[1]["parent"].startswith("$eff:")
+
+
+def test_agora_works_out_how_many_must_agree_from_the_seats():
+    policy = hooks("agora")["policy"]
+    assert [policy({"positions": [{"headcount": n}]})["m"] for n in (1, 2, 5, 6, 200)] == [1, 2, 3, 4, 101]
+    assert policy({"unanimous": True, "positions": [{"headcount": 200}]}) == {"m": 200, "n": 200}
 
 
 def test_agora_init_leaves_what_exists_alone(monkeypatch):

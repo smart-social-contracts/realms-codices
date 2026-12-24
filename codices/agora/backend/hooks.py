@@ -1,7 +1,7 @@
 """Agora: a parliamentary democracy, for an existing public administration moving its IT to Realms 1-to-1.
 
-Parliament appoints the Government and can remove it, the Government runs the realm's services with Economy under it,
-and Justice stands apart. ``init`` creates these departments, so that a founder creates none by hand.
+Parliament appoints the Government and the judges and can remove them, and the Government runs the realm's services with
+Economy under it. ``init`` creates these departments, so that a founder creates none by hand.
 Citizens are imported or join with a registration code and are members at once (no ZK passport).
 Nothing is billed during the migration (alpha); money starts flowing at beta.
 """
@@ -12,16 +12,17 @@ NAME = "Agora"
 BILLING = ("beta", "production")
 DASHBOARD = "/extensions/member_dashboard"
 
-# Each department decides by m of the n seats it has. A seat may do what `permissions` lists; whatever the realm puts to
-# a vote, one officer only proposes. A department with a `parent` stands under it, and the parent may decide in its
-# place: that is how Parliament appoints and removes the Government. A parent comes before the departments under it.
+# The seats are what a small realm starts with; a vote changes them as it grows. More than half of a department's seats
+# must agree, or all of them where `unanimous` says so (see `policy`). A seat may do what `permissions` lists; whatever
+# the realm puts to a vote, one officer only proposes. A department with a `parent` stands under it, and the parent may
+# decide in its place: that is how Parliament appoints and removes the Government and the judges. A parent comes before
+# the departments under it.
 DEPARTMENTS = [
     {
         "name": "Parliament",
         "description": "The members' representatives: they propose the realm's laws and taxes, decide on the budget, "
-                       "and appoint and remove the Government.",
+                       "and appoint and remove the Government and the judges.",
         "fund": "DEPT-PARLIAMENT",
-        "policy": {"m": 4, "n": 6},
         "permissions": ["codex.revert", "governance.update", "tax.manage", "org.set_policy", "org.appoint",
                         "org.expel", "proposal.manage", "treasury.view"],
         "positions": [{"title": "speaker", "headcount": 1, "salary": 5000},
@@ -33,7 +34,6 @@ DEPARTMENTS = [
         "description": "Runs the realm's services: the population register, public works, land, tenders and the "
                        "enforcement of verdicts.",
         "fund": "DEPT-GOVERNMENT",
-        "policy": {"m": 3, "n": 5},
         "permissions": ["org.appoint", "user.add", "user.view", "user.edit", "tender.manage", "nft.mint",
                         "enforcement.record", "enforcement.escalate", "treasury.view", "transfer.create"],
         "positions": [{"title": "prime_minister", "headcount": 1, "salary": 5000},
@@ -44,16 +44,17 @@ DEPARTMENTS = [
         "parent": "Government",
         "description": "The realm's money: treasury, budgets, taxes and their collection.",
         "fund": "DEPT-ECONOMY",
-        "policy": {"m": 2, "n": 5},
         "permissions": ["treasury.view", "treasury.manage", "transfer.create", "tax.assess", "org.manage_budget"],
         "positions": [{"title": "treasurer", "headcount": 1, "salary": 4500},
                       {"title": "tax_officer", "headcount": 4, "salary": 2800}],
     },
     {
         "name": "Justice",
-        "description": "The courts: they resolve disputes and issue verdicts, apart from Parliament and Government.",
+        "parent": "Parliament",
+        "description": "The courts: they resolve disputes and issue verdicts, apart from the Government.",
         "fund": "DEPT-JUSTICE",
-        "policy": {"m": 2, "n": 3},
+        # With a seat free the judges cannot pass a vote, so Parliament fills it.
+        "unanimous": True,
         "permissions": ["dispute.view_all", "dispute.accept", "dispute.reject", "dispute.assign", "evidence.evaluate",
                         "resolution.draft", "resolution.issue", "resolution.finalize", "resolution.query",
                         "appeal.allow", "fine.apply"],
@@ -83,13 +84,19 @@ def init(args):
     return {"codex": "agora"}
 
 
+def policy(department):
+    """How many of a department's seats must agree, worked out from the seats, so that it holds for 3 or for 200."""
+    n = sum(p["headcount"] for p in department["positions"])
+    return {"m": n if department.get("unanimous") else n // 2 + 1, "n": n}
+
+
 def create_departments():
     """A department's name is its key: the realm refuses a second one of the same name. ``init`` runs again on every
     install, so it leaves alone the departments that exist, and the courts with Justice."""
     existing = {d["id"] for d in realm.every("department_list", "departments")}
     for d in DEPARTMENTS:
         if d["name"] not in existing:
-            realm.seed_department(d)
+            realm.seed_department({**d, "policy": policy(d)})
             if "parent" in d:
                 realm.effect("department_edit", department=d["name"], parent=d["parent"])
     if "Justice" not in existing:
