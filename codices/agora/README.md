@@ -68,6 +68,9 @@ seat does not change it by itself. In that order Justice cannot fill a new seat 
 Agora is meant to work like this, but the realm's software has no way to say it today:
 
 - **The seats follow the number of members.** Someone has to put the change to a vote.
+- **Two thirds of Parliament decide how many judges and representatives there are.** A department decides everything by
+  one rule. A proposal can ask for two thirds of the seats (`threshold`), but nobody has to. With the 6 seats Parliament
+  starts with, more than half is 4, which is two thirds already.
 - **Only Parliament appoints judges.** A department decides on its own seats, so a full bench that is unanimous can add
   one and fill it. One judge against stops that, and Parliament can undo it.
 - **Parliament passes laws.** Voting rules, taxes and codex installs are the root's decisions, so Parliament proposes them
@@ -75,7 +78,8 @@ Agora is meant to work like this, but the realm's software has no way to say it 
   members vote on the court where they sit.
 - **Only Parliament approves the budget.** It can, but Economy can also adopt a budget for its own fund by itself.
 - **Justice strikes down laws.** A verdict binds the parties to a case; undoing a law takes a vote of all members.
-- **Members elect Parliament.** Once more than half of its seats are filled, Parliament decides who fills its other
+- **Members elect Parliament every four years, voting for parties.** An organization can be a party (`kind`), but a
+  ballot only takes yes, no or abstain, no hook runs on a date, and members cannot register an organization. Once more than half of its seats are filled, Parliament decides who fills its other
   seats. Members can still appoint or remove a representative by a realm-wide proposal. A seat has no term.
 
 ## Settings
