@@ -2,7 +2,7 @@
 
 The **incumbent migration** codex: an existing public administration replaces its entire IT infrastructure with Realms GOS in a **1-to-1 migration**. Onboarding is by **bulk import or manual entry by the Civil Registry, or an invitation from the realm's admin** — there is **no ZK passport** step (legitimacy is inherited from the existing administration). Imported citizens become active members immediately.
 
-The realm follows the standard lifecycle (`alpha → beta → production → …`). During the **migration phases (alpha/beta)** members **pay nothing**: the member dashboard shows their declaration and any *potential future* tax deadlines so they can prepare, and the public dashboard tracks the **percentage of population migrated** and the **departments** coming online. Quarters are **well-defined in advance**, each mapped to specific zones. A registration invoice is only issued once the realm is live (beta/production) and a fee is configured.
+The realm follows the standard lifecycle (`alpha → beta → production → …`). During the **migration phases (alpha/beta)** members **pay nothing**: the member dashboard shows their declaration and any *potential future* tax deadlines so they can prepare, and the codex describes for the public dashboard the **percentage of population migrated** and the **departments** coming online, which it does not show yet (see *Settings*). Quarters are **well-defined in advance**, each mapped to specific zones. A registration invoice is only issued once the realm is live (beta/production) and a fee is configured.
 
 ## Hooks (`backend/hooks.py`)
 
@@ -41,8 +41,9 @@ to `alpha`.
   `approval_threshold` become the realm's voting rules, which the founder may still change before the launch. It also
   applies the departments, policies, seats and courts of `seed`.
 - The hooks read `onboarding.registration.open_registration`, `fees` and `membership.invoice_validity_days`.
-- The public dashboard shows `dashboard.public` and `lifecycle.population_target`. Nothing holds the realm to that
-  target.
+- `dashboard.public` and `lifecycle.population_target` are meant for the public dashboard, which does not show them
+  yet: it asks the realm_settings extension for them, whose backend the realm does not install. Nothing holds the
+  realm to that target.
 - `parameters` lists what a founder is meant to tune, with the ranges this codex advises. No setup wizard reads it
   yet, and the realm accepts any value `governance_update` accepts.
 

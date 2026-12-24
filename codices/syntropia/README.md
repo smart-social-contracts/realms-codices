@@ -21,7 +21,8 @@ does not hold membership or the vote back until the deposit is paid and the Know
 realm reads it as a gate. Earlier versions listed `passport_zk` and `passport_verified` there, which suggested a
 passport gate that never existed, and opened registration to anyone (until 1.2.0).
 
-The public dashboard shows a **go-live countdown**, a **live citizen counter**, and progress toward **critical mass**.
+The codex describes a **go-live countdown**, a **live citizen counter** and progress toward **critical mass** for the
+public dashboard, which does not show them yet (see *Settings*).
 **Member voting is open from the launch**, in every phase.
 
 ## Hooks (`backend/hooks.py`)
@@ -60,8 +61,9 @@ yet: only the launch changes the stage, to `alpha`.
   applies the departments, policies, seats and courts of `seed`.
 - The hooks read `onboarding.registration.open_registration`, `fees`, `lifecycle.deposit_amount` and `deposit_label`,
   `membership.invoice_validity_days` and `quarter.max_population`.
-- The public dashboard shows `dashboard.public` and `lifecycle.critical_mass` and `go_live_target`. Nothing moves the
-  city to beta at critical mass, nor live at that date.
+- `dashboard.public`, `lifecycle.critical_mass` and `go_live_target` are meant for the public dashboard, which does
+  not show them yet: it asks the realm_settings extension for them, whose backend the realm does not install. Nothing
+  moves the city to beta at critical mass, nor live at that date.
 - `parameters` lists what a founder is meant to tune, with the ranges this codex advises. No setup wizard reads it
   yet, and the realm accepts any value `governance_update` accepts.
 
