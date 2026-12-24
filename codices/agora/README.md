@@ -78,6 +78,8 @@ Agora is meant to work like this, but the realm's software has no way to say it 
   members vote on the court where they sit.
 - **Only Parliament approves the budget.** It can, but Economy can also adopt a budget for its own fund by itself.
 - **Justice strikes down laws.** A verdict binds the parties to a case; undoing a law takes a vote of all members.
+- **A Senate stands beside Parliament,** with the same number of seats for every quarter, and a law needs both chambers. A
+  proposal goes to one body only, and only members of the capital can sit in its departments, not those of a quarter.
 - **Members elect Parliament every four years, voting for parties.** An organization can be a party (`kind`), but a
   ballot only takes yes, no or abstain, no hook runs on a date, and members cannot register an organization. Once more than half of its seats are filled, Parliament decides who fills its other
   seats. Members can still appoint or remove a representative by a realm-wide proposal. A seat has no term.
