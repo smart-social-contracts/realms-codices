@@ -31,5 +31,18 @@
   },
   "membership": {
     "invoice_validity_days": 30
+  },
+  "seed": {
+    "departments": [
+      {
+        "name": "Administration",
+        "policy": {
+          "m": 2,
+          "n": 2,
+          "threshold_of": "cast",
+          "quorum": 20000000
+        }
+      }
+    ]
   }
 }

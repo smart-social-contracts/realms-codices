@@ -9,7 +9,7 @@ import pathlib
 import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-CODICES = ("agora",)
+CODICES = ("agora", "dominion")
 SEEDED = ("agora",)  # the codices that seed departments
 # Permissions whose calls the realm does not put to a department's vote, so that one seat would act alone: an invite
 # without a seat, and handing out profiles and roles.

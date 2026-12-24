@@ -13,6 +13,14 @@ The codex sets no tax. A Dominion realm adopts its taxes by a realm-wide vote (`
 progressive brackets on income (10% ≤ 10,000, 20% ≤ 50,000, 30% above), and the realm assesses them (`tax_assess`);
 proposals and votes are the realm's own operations.
 
+## Who decides
+
+Every call the realm governs is a vote of all citizens under the realm's voting rules (`seed` declares this policy for
+Administration, the root department): payments from the realm's funds, the voting rules, the configuration, codex and
+extension installs, roles, profiles and members added by the realm. In setup the founder decides these alone; from the
+launch each is a proposal. With one citizen, that citizen's yes decides at once; with a few, a proposal passes when all
+have voted, or at the end of its window with the quorum met and more yes than no. Dominion seeds no departments.
+
 ## Settings
 
 - The realm applies `governance` when the codex is installed in setup: `voting_window_days`, `quorum_percent` and
