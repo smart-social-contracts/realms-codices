@@ -66,8 +66,9 @@ Who may do what follows what most parliamentary democracies do today.
   while that has too few ministers to decide, and by a proposal of its own it can at any time remove a minister, appoint
   one or adopt the budget of Economy.
 - **Parliament also appoints the judges.** Justice decides by all of its seats, so while one is free it can pass no
-  vote and Parliament fills it. Being above Justice, Parliament can also remove a
-  judge or decide a payment from Justice's fund. It has no part in a verdict: only a judge of the court issues one.
+  vote and Parliament fills it. Being above Justice, Parliament can also remove a judge, change Justice's seats and voting
+  rule, and decide its budget and payments, until the realm's software lets a codex rule that out. It has no part in a
+  case: only a judge accepts a dispute, issues a verdict or freezes a parcel.
 - **The Government** adds members (`user_add` or `user_import` with `"department": "Government"`), runs tenders, decides
   who joins its ranks, and can decide in the place of Economy. A minister alone answers applications, grants and revokes
   licences, verifies identities and scores bids.
