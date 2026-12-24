@@ -4,7 +4,25 @@ A **parliamentary democracy**, and the **incumbent migration** codex: an existin
 
 The realm follows the standard lifecycle (`alpha → beta → production → …`). During the **migration phases (alpha/beta)** members **pay nothing**: the member dashboard shows their declaration and any *potential future* tax deadlines so they can prepare, and the codex describes for the public dashboard the **percentage of population migrated** and the **departments** coming online, which it does not show yet (see *Settings*). Quarters are **well-defined in advance**, each mapped to specific zones. A registration invoice is only issued once the realm is live (beta/production) and a fee is configured.
 
-## Hooks (`backend/hooks.py`)
+## The code
+
+A realm takes one file, `backend/hooks.py`. It is built from `src/`: edit those files, then run
+`python scripts/build_codex.py agora` in the repository's folder.
+
+```text
+src/
+├── codex.py          where to start: the three hooks
+├── setup.py          init: creates the departments and courts
+├── members.py        on_user_register: the welcome, and the invoice once the realm bills
+├── billing.py        on_stage_change: what starts at beta
+├── courts.py         the three courts
+├── settings.py       names the files share
+└── departments/      parliament.py, government.py, economy.py, justice.py: seats and powers of each
+```
+
+Comments name the countries a rule follows, with the provision.
+
+## Hooks
 
 | Hook | What it does |
 |------|--------------|
@@ -17,7 +35,7 @@ to `alpha`.
 
 ## Departments
 
-`init` creates them from `DEPARTMENTS` in `backend/hooks.py`, so a founder creates none by hand. A department's name is
+`init` creates them from `src/departments/`, so a founder creates none by hand. A department's name is
 its key: `init` runs again on every install and leaves alone the ones that exist.
 
 ```text
@@ -34,7 +52,7 @@ it lets Parliament appoint and remove ministers and judges.
 ### How many seats
 
 The numbers are a start for a small realm, not a rule: a realm of thousands may want 200 judges. The codex works out how
-many must agree from the seats, so changing a `headcount` in `DEPARTMENTS` is enough before the departments exist.
+many must agree from the seats, so changing a `headcount` in `src/departments/` is enough before the departments exist.
 
 Afterwards a vote changes them, of the department or of one above it, in two steps: first `department_set_policy` with the
 new count, then `position_edit` with the new `headcount`. The realm keeps the count as a number ("4 of 6"), so a new
@@ -56,10 +74,10 @@ Who may do what follows what most parliamentary democracies do today.
 - **Economy** collects taxes, values land for them, drafts budgets and makes the payments from its fund. Once a budget is
   adopted, the realm refuses a payment above its line.
 - **Justice** takes in disputes and rules on them. To rule, a judge also needs a seat in a court (`judge_appoint`), which
-  the whole realm votes on. All the judges together can suspend or ban a member (`user_set_status` with
-  `"department": "Justice"`), and one judge can freeze a parcel in dispute.
+  the whole realm votes on. One judge can freeze a parcel in dispute.
 - **The whole realm** decides the rest, by a vote of all members under the realm's voting rules: payments from the
-  General fund, codex and extension installs, the configuration, roles and profiles, and who sits in Parliament while it
+  General fund, codex and extension installs, the configuration, roles and profiles, suspending or banning a member, and
+  who sits in Parliament while it
   has too few representatives to decide. It can also carry anything a department decides.
 - **One officer** proposes, and changes nothing until enough of the department agree. Everyday work the realm does not
   put to a vote stays one officer's: applications, licences, cases, tax assessments, invoices, a member's details. Each
@@ -70,7 +88,8 @@ Who may do what follows what most parliamentary democracies do today.
 
 ### What the realm does not hold yet
 
-Agora is meant to work like this, but the realm's software has no way to say it today:
+Agora is meant to work like this, as most parliamentary democracies do, but the realm's software has no way to say it
+today:
 
 - **The seats follow the number of members.** Someone has to put the change to a vote.
 - **Two thirds of Parliament decide how many judges and representatives there are.** A department decides everything by
@@ -85,9 +104,13 @@ Agora is meant to work like this, but the realm's software has no way to say it 
 - **Two thirds of Parliament and two thirds of the Senate change the basic rules:** what each body may do, how its seats
   are filled, and this rule. Here Parliament cannot insist against the Senate.
 - **Only Parliament approves the budget.** It can, but Economy can also adopt a budget for its own fund by itself.
+- **Only a court suspends or bans a member.** Parliament may decide in the place of Justice, so if the judges could, a
+  majority in Parliament could ban its opponents.
 - **Justice strikes down laws.** A verdict binds the parties to a case; undoing a law takes a vote of all members.
 - **A Senate stands beside Parliament,** with the same number of seats for every quarter. A law needs both chambers; if
-  the Senate rejects it, Parliament can still pass it with two thirds of its seats. A proposal goes to one body only, and
+  the Senate rejects it, Parliament can still pass it with two thirds of its seats. In Germany that takes two thirds or
+  more than half of the members, depending on how many objected (Grundgesetz, Art. 77); in Spain more than half of the
+  Congress (Constitución, Art. 90). A proposal goes to one body only, and
   only members of the capital can sit in its departments, not those of a quarter.
 - **Members elect Parliament every four years, voting for parties in a secret ballot.** An organization can be a party
   (`kind`), but a ballot only takes yes, no or abstain, members see who voted what, no hook runs on a date, and members

@@ -12,7 +12,8 @@ codex is a realm's laws and settings as code; each realm runs exactly one.
 ```text
 codices/<id>/
 ├── manifest.json     kind: codex, codex_api_version: 2, hooks, capabilities, configuration, seed
-└── backend/hooks.py  the hooks, using ggg_sdk
+├── backend/hooks.py  the hooks, using ggg_sdk: the one file a realm takes
+└── src/              optional (agora): the hooks in several files, joined by scripts/build_codex.py
 ```
 
 ## Documentation
