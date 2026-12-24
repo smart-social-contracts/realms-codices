@@ -163,6 +163,10 @@
         "name": "Congress",
         "description": "Members' representatives: they put the realm's laws, voting rules and configuration to the vote of the whole realm, and propose the officers of its departments.",
         "fund": "DEPT-CONGRESS",
+        "policy": {
+          "m": 4,
+          "n": 6
+        },
         "permissions": [
           "governance.update",
           "proposal.create",
@@ -189,6 +193,10 @@
         "name": "Citizenship & Identity",
         "description": "Know-Your-Citizen review, identity proofs (including ZK passports where a verifier is installed), and deposit verification.",
         "fund": "DEPT-CITIZEN",
+        "policy": {
+          "m": 2,
+          "n": 5
+        },
         "permissions": [
           "user.view",
           "user.edit",
@@ -211,6 +219,10 @@
         "name": "Justice",
         "description": "Constitutional court and dispute resolution.",
         "fund": "DEPT-JUST",
+        "policy": {
+          "m": 2,
+          "n": 5
+        },
         "permissions": [
           "dispute.view_all",
           "dispute.assign",
@@ -234,6 +246,10 @@
         "name": "Defense",
         "description": "Civil protection, emergency response, and security of the city.",
         "fund": "DEPT-DEF",
+        "policy": {
+          "m": 2,
+          "n": 5
+        },
         "permissions": [
           "enforcement.record",
           "enforcement.escalate"
@@ -255,6 +271,10 @@
         "name": "Social Security",
         "description": "Welfare benefits, social support, and redistribution programs.",
         "fund": "DEPT-SOC",
+        "policy": {
+          "m": 2,
+          "n": 6
+        },
         "permissions": [
           "treasury.view",
           "transfer.create"
@@ -276,6 +296,10 @@
         "name": "Infrastructure",
         "description": "Zones, housing allocation, public works, and quarter planning as the city grows.",
         "fund": "DEPT-INFRA",
+        "policy": {
+          "m": 2,
+          "n": 7
+        },
         "permissions": [
           "nft.mint",
           "tender.manage"
@@ -302,6 +326,10 @@
         "name": "Economy",
         "description": "Deposits (a house in a zone), treasury, budgets, and realm finances.",
         "fund": "DEPT-ECON",
+        "policy": {
+          "m": 2,
+          "n": 4
+        },
         "permissions": [
           "treasury.view",
           "treasury.manage",
@@ -323,7 +351,13 @@
         ]
       },
       {
-        "name": "Administration"
+        "name": "Administration",
+        "policy": {
+          "m": 2,
+          "n": 2,
+          "threshold_of": "cast",
+          "quorum": 20000000
+        }
       }
     ],
     "justice": {

@@ -37,6 +37,22 @@ Identity submission and review are realm operations (`identity_submit`, `identit
 accounting is done by the realm's treasury. `on_stage_change` acts at `beta`, which no operation of the realm reaches
 yet: only the launch changes the stage, to `alpha`.
 
+## Who decides
+
+- **The whole realm.** Administration, the root department, decides by a vote of all citizens under the realm's
+  voting rules: payments from the General fund, the voting rules, the realm's configuration, codex and extension
+  installs, roles and profiles, members added by the realm, and the seats of a department with too few officers to
+  decide. In setup the founder decides these alone; from the launch each is a proposal.
+- **Each department** decides by more than one of its seats, as `seed.departments[].policy` in `manifest.json`
+  declares: payments from its fund, payroll, its tenders, who sits in it and its own policy. An officer alone files a
+  proposal there and changes nothing until enough of the department agree. While a department has fewer officers than
+  its policy needs, the realm votes on its seats, and a realm-wide proposal (`proposal_create` with no department) can
+  carry anything else it decides.
+- **One officer** does the everyday work, which the realm does not put to a vote: identity reviews, cases and
+  verdicts, enforcement records, tax assessments, invoices, a citizen's details.
+- **A small city.** With one citizen, that citizen's yes decides at once. With a few, a proposal passes when all have
+  voted, or at the end of its window with the quorum met and more yes than no.
+
 ## Settings
 
 - The realm applies `governance` when the codex is installed in setup: `voting_window_days`, `quorum_percent` and
