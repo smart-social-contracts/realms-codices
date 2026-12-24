@@ -1,8 +1,8 @@
 {
   "id": "agora",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "name": "Agora",
-  "description": "A migration codex for an existing public administration moving its entire IT to Realms GOS (a 1-to-1 migration). The population already exists, so onboarding is by registration code or bulk/programmatic import — no ZK passport.",
+  "description": "A parliamentary democracy for an existing public administration moving its entire IT to Realms GOS (a 1-to-1 migration): Parliament, a Government with Economy under it, and Justice. The population already exists, so onboarding is by registration code or bulk/programmatic import — no ZK passport.",
   "repository": "https://github.com/smart-social-contracts/realms-codices/tree/main/codices/agora",
   "kind": "codex",
   "codex_api_version": 2,
@@ -16,6 +16,7 @@
     "department_list",
     "realm_configure",
     "department_create",
+    "department_edit",
     "department_set_policy",
     "fund_create",
     "profile_create",
@@ -132,197 +133,6 @@
   "seed": {
     "departments": [
       {
-        "name": "Congress",
-        "description": "Members' representatives: they put the realm's laws, voting rules and configuration to the vote of the whole realm, and propose the officers of its departments.",
-        "fund": "DEPT-CONGRESS",
-        "policy": {
-          "m": 4,
-          "n": 6
-        },
-        "permissions": [
-          "governance.update",
-          "proposal.create",
-          "proposal.manage",
-          "org.appoint",
-          "org.set_policy",
-          "codex.revert",
-          "realm.configure"
-        ],
-        "positions": [
-          {
-            "title": "speaker",
-            "headcount": 1,
-            "salary": 5000
-          },
-          {
-            "title": "congress_member",
-            "headcount": 5,
-            "salary": 4000
-          }
-        ]
-      },
-      {
-        "name": "Civil Registry",
-        "description": "Population register, identity records, and migration of existing citizens into the realm.",
-        "fund": "DEPT-CIVREG",
-        "policy": {
-          "m": 2,
-          "n": 7
-        },
-        "permissions": [
-          "user.add",
-          "user.view",
-          "user.edit"
-        ],
-        "positions": [
-          {
-            "title": "registrar",
-            "headcount": 2,
-            "salary": 3000
-          },
-          {
-            "title": "clerk",
-            "headcount": 5,
-            "salary": 2200
-          }
-        ]
-      },
-      {
-        "name": "Justice",
-        "description": "Courts, dispute resolution, and enforcement oversight.",
-        "fund": "DEPT-JUST",
-        "policy": {
-          "m": 2,
-          "n": 5
-        },
-        "permissions": [
-          "dispute.view_all",
-          "dispute.assign",
-          "resolution.draft",
-          "resolution.issue"
-        ],
-        "positions": [
-          {
-            "title": "judge",
-            "headcount": 2,
-            "salary": 5000
-          },
-          {
-            "title": "court_clerk",
-            "headcount": 3,
-            "salary": 2500
-          }
-        ]
-      },
-      {
-        "name": "Defense",
-        "description": "Civil protection, emergency response, and public security.",
-        "fund": "DEPT-DEF",
-        "policy": {
-          "m": 2,
-          "n": 5
-        },
-        "permissions": [
-          "enforcement.record",
-          "enforcement.escalate"
-        ],
-        "positions": [
-          {
-            "title": "defense_director",
-            "headcount": 1,
-            "salary": 4500
-          },
-          {
-            "title": "security_officer",
-            "headcount": 4,
-            "salary": 2800
-          }
-        ]
-      },
-      {
-        "name": "Social Security",
-        "description": "Welfare benefits, pensions, social support, and redistribution programs.",
-        "fund": "DEPT-SOC",
-        "policy": {
-          "m": 2,
-          "n": 8
-        },
-        "permissions": [
-          "treasury.view",
-          "transfer.create"
-        ],
-        "positions": [
-          {
-            "title": "benefits_officer",
-            "headcount": 3,
-            "salary": 2800
-          },
-          {
-            "title": "social_worker",
-            "headcount": 5,
-            "salary": 2500
-          }
-        ]
-      },
-      {
-        "name": "Infrastructure",
-        "description": "Land zones, public works, and the geographic organization of quarters.",
-        "fund": "DEPT-INFRA",
-        "policy": {
-          "m": 2,
-          "n": 10
-        },
-        "permissions": [
-          "nft.mint",
-          "tender.manage"
-        ],
-        "positions": [
-          {
-            "title": "land_officer",
-            "headcount": 2,
-            "salary": 3000
-          },
-          {
-            "title": "engineer",
-            "headcount": 4,
-            "salary": 3000
-          },
-          {
-            "title": "operator",
-            "headcount": 4,
-            "salary": 2200
-          }
-        ]
-      },
-      {
-        "name": "Economy",
-        "description": "Public finances, treasury, budgets, and (future) tax declarations and collection.",
-        "fund": "DEPT-ECON",
-        "policy": {
-          "m": 2,
-          "n": 5
-        },
-        "permissions": [
-          "treasury.view",
-          "treasury.manage",
-          "transfer.create",
-          "tax.assess",
-          "org.manage_budget"
-        ],
-        "positions": [
-          {
-            "title": "treasurer",
-            "headcount": 1,
-            "salary": 4500
-          },
-          {
-            "title": "tax_officer",
-            "headcount": 4,
-            "salary": 2800
-          }
-        ]
-      },
-      {
         "name": "Administration",
         "policy": {
           "m": 2,
@@ -331,31 +141,6 @@
           "quorum": 20000000
         }
       }
-    ],
-    "justice": {
-      "department": "Justice",
-      "courts": [
-        {
-          "name": "Supreme Court",
-          "level": "supreme",
-          "jurisdiction": "Realm-wide",
-          "scope": "capital"
-        },
-        {
-          "name": "Court of Appeals",
-          "level": "appellate",
-          "jurisdiction": "Realm-wide — Appeals",
-          "scope": "capital",
-          "parent": "Supreme Court"
-        },
-        {
-          "name": "District Court",
-          "level": "first_instance",
-          "jurisdiction": "General",
-          "scope": "quarter",
-          "parent": "Court of Appeals"
-        }
-      ]
-    }
+    ]
   }
 }

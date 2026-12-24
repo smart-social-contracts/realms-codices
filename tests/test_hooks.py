@@ -19,20 +19,26 @@ READS = {"user_list": {"users": USERS, "next": None},
          "department_list": {"departments": [{"id": "Administration"}], "next": None}}
 
 
-def run(codex, fn, args=None, **realm):
+def hooks(codex):
+    """What the codex's ``hooks.py`` defines, loaded with the realm's SDK."""
     sdk = type(sys)("ggg_sdk")
     sdk.rpc = lambda op, **kw: {"ok": True, **READS[op]}
     exec(SDK["SOURCE"], sdk.__dict__)
     sys.modules["ggg_sdk"] = sdk
+    space = {}
+    exec((ROOT / "codices" / codex / "backend" / "hooks.py").read_text(), space)
+    return space
+
+
+def run(codex, fn, args=None, **realm):
     manifest = json.loads((ROOT / "codices" / codex / "manifest.json").read_text())
-    hooks = {}
-    exec((ROOT / "codices" / codex / "backend" / "hooks.py").read_text(), hooks)
+    space = hooks(codex)
     info = {"name": "", "status": "alpha", "accounting_currency": "REALM", "accounting_currency_decimals": 8,
             "is_capital": True, "open_registration": False, **realm}
-    out = hooks[fn](args or {}, {"config": manifest, "now": 1_790_000_000, "realm": info})
+    out = space[fn](args or {}, {"config": manifest, "now": 1_790_000_000, "realm": info})
     assert out["ok"], out
     assert {op for op, _ in out["effects"]} <= set(manifest["capabilities"])
-    assert set(manifest["hooks"]) <= set(hooks)
+    assert set(manifest["hooks"]) <= set(space)
     return out["result"], out["effects"]
 
 
@@ -49,22 +55,32 @@ def test_agora_bills_nothing_during_migration_then_registration_at_beta():
     assert (invoice["payer"], invoice["amount"], invoice["symbol"]) == ("User:bob", 100_000_000, "REALM")
 
 
-def test_agora_init_seeds_departments_and_courts_top_down():
+def test_agora_init_creates_its_departments_and_courts_each_after_its_parent():
     _, effects = run("agora", "init")
     assert effects[0] == ["realm_configure", {"open_registration": False, "name": "Agora"}]
     created = [a["department"] for op, a in effects if op == "department_create"]
-    assert "Congress" in created and "Administration" not in created
+    assert created == ["Parliament", "Government", "Economy", "Justice"]
+    under = {a["department"]: a["parent"] for op, a in effects if op == "department_edit"}
+    assert under == {"Government": "Parliament", "Economy": "Government"}
     courts = [a for op, a in effects if op == "court_create"]
     assert [c["name"] for c in courts] == ["Supreme Court", "Court of Appeals", "District Court"]
     assert courts[0]["parent"] == "" and courts[1]["parent"].startswith("$eff:")
 
 
+def test_agora_init_leaves_what_exists_alone(monkeypatch):
+    """It runs again on every install: a department's name is its key, and the realm refuses a second one."""
+    made = [{"id": name} for name in ("Administration", "Parliament", "Government", "Economy", "Justice")]
+    monkeypatch.setitem(READS, "department_list", {"departments": made, "next": None})
+    assert run("agora", "init", name="Porto")[1] == []
+    monkeypatch.setitem(READS, "department_list", {"departments": made[:2], "next": None})
+    _, effects = run("agora", "init", name="Porto")
+    assert [a["department"] for op, a in effects if op == "department_create"] == ["Government", "Economy", "Justice"]
+
+
 def test_agora_beta_bills_members_but_not_admins_and_runs_payroll():
-    manifest = json.loads((ROOT / "codices" / "agora" / "manifest.json").read_text())
-    salaried = [d for d in manifest["seed"]["departments"]
-                if d.get("fund") and any(p.get("salary") for p in d["positions"])]
     result, effects = run("agora", "on_stage_change", {"stage": "beta"})
-    assert result == {"invoiced": 1} and ops(effects).count("payroll_run") == len(salaried)
+    paid = [a["department"] for op, a in effects if op == "payroll_run"]
+    assert result == {"invoiced": 1} and paid == ["Parliament", "Government", "Economy", "Justice"]
     assert run("agora", "on_stage_change", {"stage": "production"})[1] == []
 
 
