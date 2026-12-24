@@ -135,6 +135,10 @@
         "name": "Congress",
         "description": "Members' representatives: they put the realm's laws, voting rules and configuration to the vote of the whole realm, and propose the officers of its departments.",
         "fund": "DEPT-CONGRESS",
+        "policy": {
+          "m": 4,
+          "n": 6
+        },
         "permissions": [
           "governance.update",
           "proposal.create",
@@ -161,11 +165,14 @@
         "name": "Civil Registry",
         "description": "Population register, identity records, and migration of existing citizens into the realm.",
         "fund": "DEPT-CIVREG",
+        "policy": {
+          "m": 2,
+          "n": 7
+        },
         "permissions": [
           "user.add",
           "user.view",
-          "user.edit",
-          "invite.manage"
+          "user.edit"
         ],
         "positions": [
           {
@@ -184,6 +191,10 @@
         "name": "Justice",
         "description": "Courts, dispute resolution, and enforcement oversight.",
         "fund": "DEPT-JUST",
+        "policy": {
+          "m": 2,
+          "n": 5
+        },
         "permissions": [
           "dispute.view_all",
           "dispute.assign",
@@ -207,6 +218,10 @@
         "name": "Defense",
         "description": "Civil protection, emergency response, and public security.",
         "fund": "DEPT-DEF",
+        "policy": {
+          "m": 2,
+          "n": 5
+        },
         "permissions": [
           "enforcement.record",
           "enforcement.escalate"
@@ -228,6 +243,10 @@
         "name": "Social Security",
         "description": "Welfare benefits, pensions, social support, and redistribution programs.",
         "fund": "DEPT-SOC",
+        "policy": {
+          "m": 2,
+          "n": 8
+        },
         "permissions": [
           "treasury.view",
           "transfer.create"
@@ -249,6 +268,10 @@
         "name": "Infrastructure",
         "description": "Land zones, public works, and the geographic organization of quarters.",
         "fund": "DEPT-INFRA",
+        "policy": {
+          "m": 2,
+          "n": 10
+        },
         "permissions": [
           "nft.mint",
           "tender.manage"
@@ -277,7 +300,7 @@
         "fund": "DEPT-ECON",
         "policy": {
           "m": 2,
-          "n": 3
+          "n": 5
         },
         "permissions": [
           "treasury.view",
@@ -300,7 +323,13 @@
         ]
       },
       {
-        "name": "Administration"
+        "name": "Administration",
+        "policy": {
+          "m": 2,
+          "n": 2,
+          "threshold_of": "cast",
+          "quorum": 20000000
+        }
       }
     ],
     "justice": {
