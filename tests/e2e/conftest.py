@@ -19,6 +19,7 @@ REALMS_GOS = BACKEND.parents[1]
 
 if os.environ.get("POCKET_IC_BIN"):
     sys.path[:0] = [str(REALMS_GOS / "tests" / "deployed"), str(REALMS_GOS / "scripts")]
+    sys.path.append(str(REALMS_GOS / "tests"))  # its fixtures, last: no name of theirs hides another
 else:
     collect_ignore_glob = ["test_*.py"]
 
