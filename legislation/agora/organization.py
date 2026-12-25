@@ -138,6 +138,20 @@ class Organization(above("organization")):
                 if (rule.get("n") or 1) <= 1 and not rule.get("quorum") and not rule.get("veto"):
                     self.ggg.department_set_policy(department=root.id, m=2, n=2)
 
+    def check_department_set_policy(self, args):
+        """Only the whole realm may let one person decide for one of these departments: with 4 of its 6 seats, Parliament
+        could otherwise vote that any one of them is enough, for itself or for the judges. A department that counts the votes
+        cast needs a quorum of more than one of its seats for the same reason. This is not taken from a country."""
+        if [d for d in Department.each() if d.is_root and self.approved_by(d.id)]:
+            return
+        if args.threshold_of == "cast":
+            alone = int(args.quorum or 0) * int(args.n) <= pct("100")
+        else:
+            alone = int(args.m) < 2
+        name = Department.get(args.department).id  # a call may also name it by its number
+        if alone and name in [d["name"] for d in self.departments]:
+            return self.deny("only the whole realm may let one person decide for " + name)
+
     def compute_member_realm_report(self, realm, vote, action):
         """Who decides this realm's word in a vote of a realm it is a member of: the Government. In the EU's Council each
         country is represented by a minister who may commit its government (TEU Art. 16(2)). A change of the treaties

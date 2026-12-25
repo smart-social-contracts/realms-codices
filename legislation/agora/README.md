@@ -25,8 +25,8 @@ More than half of a department's seats, and all of them in Justice, as in the
 - **More seats raise it; fewer seats do not lower it.** Otherwise a few people could take seats away, vote by vote, until
   one of them decided for all. To lower it takes a vote of its own (`department_set_policy`), or a new version of
   `organization`, which the whole realm votes on.
-- **It is never one person.** A department with a single seat, or with too few people for its majority, decides nothing:
-  the one above it does, and for Parliament that is the whole realm.
+- **It is never one person,** unless the whole realm votes so. A department with a single seat, or with too few people for
+  its majority, decides nothing: the one above it does, and for Parliament that is the whole realm.
 - **A rule that the realm voted stays,** whatever happens to the seats and salaries, also in a new version.
 
 ## Who does not pay
@@ -52,6 +52,8 @@ do not reach the realms that follow it unless it lists them in a release.
 
 - The membership fee is billed **every calendar month**; the single-file one bills it once, at beta. Who joins a realm
   that already bills pays the registration in that month, and no fee.
+- No department can vote that one person is enough for its decisions, or for those of a department under it. The realm does
+  not let the single-file one refuse that.
 - The fees are in hundredths of the currency, whole numbers: a chapter has no decimals.
 - In a realm with quarters the institutions are created in the capital only. The fees and debts are handled in each quarter.
 

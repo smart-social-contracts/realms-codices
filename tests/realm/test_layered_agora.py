@@ -319,6 +319,43 @@ def test_nobody_takes_the_only_seat_of_a_department_alone(realm):
         assert not [a for a in Position[position].appointments if a.status == "active"]
 
 
+@pytest.mark.parametrize("department", ("Parliament", "Justice"))
+@pytest.mark.parametrize("rule", ({"m": 1, "n": 1}, {"m": 1, "n": 6}, {"m": 1, "n": 1, "quorum": 10**8}, {"m": 4, "n": 6, "threshold_of": "cast"},
+                                  {"m": 4, "n": 5, "quorum": 2 * 10**7, "threshold_of": "cast"}))
+def test_only_the_whole_realm_lets_one_person_decide_for_a_department(realm, department, rule):
+    seated()
+    was, asked = Department[department].policy, {"department": department, **rule}
+    p = Proposal[ok("proposal_create", "alice", title="Alone", department="Parliament",
+                    action={"op": "department_set_policy", "args": asked})["proposal"]]
+    for name in PARLIAMENT:
+        ok("proposal_vote", name, proposal=p.id, choice="yes")
+    assert p.status == "failed" and "only the whole realm may let one person decide" in str(p.result)
+    assert Department[department].policy == was
+    assert voted("department_set_policy", MEMBERS, **asked).status == "executed"
+    assert Department[department].policy["n"] == rule["n"] and failures() == {}
+
+
+def test_a_department_named_by_its_number_is_the_same_department(realm):
+    seated()
+    number = Department["Justice"]._id
+    assert Department[number].id == "Justice"
+    p = Proposal[ok("proposal_create", "alice", title="Alone", department="Parliament",
+                    action={"op": "department_set_policy", "args": {"department": number, "m": 1, "n": 1}})["proposal"]]
+    for name in PARLIAMENT:
+        ok("proposal_vote", name, proposal=p.id, choice="yes")
+    assert p.status == "failed" and majority("Justice") == (3, 3)
+
+
+@pytest.mark.parametrize("rule", ({"m": 2, "n": 6}, {"m": 4, "n": 6, "quorum": 5 * 10**7, "threshold_of": "cast"}))
+def test_parliament_votes_a_rule_that_takes_more_than_one(realm, rule):
+    seated()
+    p = Proposal[ok("proposal_create", "alice", title="Easier", department="Parliament",
+                    action={"op": "department_set_policy", "args": {"department": "Parliament", **rule}})["proposal"]]
+    for name in PARLIAMENT:
+        ok("proposal_vote", name, proposal=p.id, choice="yes")
+    assert p.status == "executed", p.result
+
+
 # ---- a new version, and who may change what
 
 
