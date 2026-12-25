@@ -9,7 +9,8 @@
   "hooks": [
     "init",
     "on_user_register",
-    "on_stage_change"
+    "on_stage_change",
+    "pay_salaries"
   ],
   "capabilities": [
     "user_list",
@@ -24,7 +25,8 @@
     "court_create",
     "invoice_create",
     "notification_send",
-    "payroll_run"
+    "payroll_run",
+    "codex_task_schedule"
   ],
   "show_in_sidebar": false,
   "dependencies": [

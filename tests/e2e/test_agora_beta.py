@@ -1,11 +1,11 @@
-"""Agora goes from alpha to beta on the real realm: the citizens are billed and the officers are paid.
+"""Agora goes from alpha to beta on the real realm: the citizens are billed and the officers are paid every month.
 
 tests/test_hooks.py checks what the hook asks for; these check that the money moves on the ledger. The tests of the
 module are one story, in order.
 """
 
 import pytest
-from conftest import FEE, UNIT
+from conftest import FEE, UNIT, principal
 
 OFFICERS = {"sara": ("Parliament", "speaker", 5000), "pablo": ("Government", "prime_minister", 5000),
             "tina": ("Economy", "treasurer", 4500), "julia": ("Justice", "judge", 5000)}
@@ -13,6 +13,8 @@ JOINING = [*OFFICERS, "carl", "ada"]  # carl holds no office; ada is an administ
 CITIZENS = ["founder", *OFFICERS, "carl"]  # once the realm has launched, its founder is a member like the others
 FUNDS = {"Parliament": "DEPT-PARLIAMENT", "Government": "DEPT-GOVERNMENT", "Economy": "DEPT-ECONOMY",
          "Justice": "DEPT-JUSTICE"}
+SALARIES = {name: salary * UNIT for name, (_, _, salary) in OFFICERS.items()}
+DAY = 86400
 SHARE = 10_000 * UNIT  # what each department gets
 
 
@@ -38,16 +40,40 @@ def fund_departments(realm):
     realm.pay("carl", next(i for i in invoices(realm, "carl") if i["id"] == bill))
 
 
-def decide(realm, op, **args):
-    """The members vote for ``op``, in a vote of the whole realm; returns the proposal, executed."""
-    proposal = realm.ok("proposal_create", "carl", title=op, action={"op": op, "args": args})["proposal"]
-    for name in CITIZENS:
-        if realm.read("proposal_get", proposal=proposal)["proposal"]["status"] != "voting":
-            break
-        realm.ok("proposal_vote", name, proposal=proposal, choice="yes")
-    decided = realm.read("proposal_get", proposal=proposal)["proposal"]
-    assert decided["status"] == "executed", decided
-    return decided
+def hours(realm, count):
+    """Let ``count`` hours pass, one at a time: in each the realm runs the payroll, whose payments call the ledger."""
+    for _ in range(count):
+        realm.canister.wait(3600)
+        for _ in range(60):
+            realm.canister.pic.tick()
+
+
+def seat_judges(realm, count):
+    """Seat ``count`` more judges, straight in the realm's database: a vote for each would take the test too long.
+    Returns their principals."""
+    judges = [principal(f"judge {i}") for i in range(count)]
+    for start in range(0, count, 50):
+        printed = realm.canister.shell(
+            "from ggg import Appointment, Position, User\nseat = Position['justice.judge']\n"
+            f"seat.headcount = {count + 1}\n"
+            f"for i, user in enumerate({judges[start:start + 50]!r}, {start}):\n"
+            "    User(id=user)\n"
+            "    Appointment(id=f'E2E-{i}', position=seat, user=user, kind='substantive', agent=False, supervisor='',\n"
+            "                started_at=1)")
+        assert "Traceback" not in printed, printed
+    return [realm.who("julia"), *judges]
+
+
+def judges_paid(realm, judges):
+    return sum(realm.ledger.balance(j) > 0 for j in judges)
+
+
+def give(realm, fund, amount):
+    """Put ``amount`` in ``fund``, in the books and on the ledger."""
+    realm.ledger.mint(realm.id, amount)
+    printed = realm.canister.shell(f"from ggg import Fund\nf = Fund[{fund!r}]\n"
+                                   f"f.balances = {{**f.balances, 'TEST': f.balances.get('TEST', 0) + {amount}}}")
+    assert "Traceback" not in printed, printed
 
 
 def invoices(realm, name, reason=None):
@@ -89,7 +115,8 @@ def test_beta_bills_every_citizen_and_pays_every_officer(agora):
         (bill,) = invoices(agora, name, "membership")
         assert (int(bill["amount"]), bill["symbol"], bill["status"]) == (UNIT, "TEST", "pending")
     assert invoices(agora, "ada", "membership") == []
-    assert paid(agora) == {name: salary * UNIT for name, (_, _, salary) in OFFICERS.items()}
+    agora.canister.wait(1)
+    assert paid(agora) == SALARIES
     assert agora.read("codex_status")["healthy"]
 
 
@@ -106,27 +133,39 @@ def test_a_citizen_pays_the_membership_invoice(agora):
     assert sum(agora.funds().values()) == before + UNIT - FEE == agora.ledger.balance(agora.id)
 
 
-def test_entering_beta_again_pays_no_salary_twice(agora):
-    before = paid(agora)
-    out = agora.enter("beta")
-    refused = [e for e in out["effects"] if e["op"] == "payroll_run"]
-    assert len(refused) == len(FUNDS) and all("already ran" in e["error"] for e in refused), refused
-    assert paid(agora) == before
+def test_nobody_is_paid_twice_in_a_month(agora):
+    hours(agora, 3)
+    agora.enter("beta")  # it schedules the payroll again
+    hours(agora, 2)
+    assert paid(agora) == SALARIES
 
 
-def test_departments_without_money_pay_nobody_and_the_realm_says_so(new_realm):
-    """What happens today when a realm enters beta before its departments have money: the citizens are billed, no
-    salary is paid, and the codex is marked unhealthy with the reason. Nothing tries again: the members must vote each
-    department's payroll once it has money."""
+def test_the_next_month_is_paid_by_itself(agora):
+    fund_departments(agora)
+    agora.canister.wait(31 * DAY)
+    hours(agora, 2)
+    assert paid(agora) == {name: 2 * salary for name, salary in SALARIES.items()}
+    assert agora.read("codex_status")["healthy"]
+
+
+def test_a_department_pays_those_it_has_money_for_and_the_others_when_it_has_more(new_realm):
+    """450 judges, and money for 230 of them: more than one batch, and less than all."""
     realm = new_realm("agora")
     populate(realm)
-    out = realm.enter("beta")
-    assert out["result"] == {"invoiced": len(CITIZENS)} and paid(realm) == {}
-    status = realm.read("codex_status")
-    assert not status["healthy"] and "payroll needs" in status["problem"]["error"], status
+    judges = seat_judges(realm, 450)  # julia is one more
+    wage = 5000 * UNIT + FEE
+    realm.enter("beta")
+    hours(realm, 1)
+    assert judges_paid(realm, judges) == 0 and realm.read("codex_status")["healthy"]  # no money yet
 
-    fund_departments(realm)
-    realm.ok("governance_update", "ctl", voting_window=0)  # a vote ends as soon as it is decided
-    for department in FUNDS:
-        decide(realm, "payroll_run", department=department, period="beta")
-    assert paid(realm) == {name: salary * UNIT for name, (_, _, salary) in OFFICERS.items()}
+    give(realm, "DEPT-JUSTICE", 230 * wage)
+    batches = []
+    for _ in range(4):
+        hours(realm, 1)
+        batches.append(judges_paid(realm, judges))
+    assert batches == [100, 200, 230, 230] and realm.funds()["DEPT-JUSTICE"] == 0
+
+    give(realm, "DEPT-JUSTICE", 300 * wage)
+    hours(realm, 4)
+    assert judges_paid(realm, judges) == 451 and realm.funds()["DEPT-JUSTICE"] == 79 * wage
+    assert {realm.ledger.balance(j) for j in judges} == {5000 * UNIT}  # each of them once

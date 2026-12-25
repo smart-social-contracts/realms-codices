@@ -4,18 +4,22 @@ from ggg_sdk import hook, realm
 
 from .courts import COURTS
 from .departments import DEPARTMENTS
-from .settings import NAME
+from .payroll import start_payroll
+from .settings import BILLING, NAME
 
 
 @hook
 def init(args):
-    """Enforce the codex's registration policy, then create the departments and courts that do not exist yet."""
+    """Enforce the codex's registration policy, then create the departments and courts that do not exist yet.
+    A realm that already bills when this version is installed starts to pay its salaries now."""
     wanted = {"open_registration": realm.setting("onboarding.registration.open_registration", False)}
     if not realm.info.get("name"):
         wanted["name"] = NAME
     if any(realm.info.get(k) != v for k, v in wanted.items()):
         realm.configure(**wanted)
     create_departments()
+    if realm.stage in BILLING:
+        start_payroll()
     return {"codex": "agora"}
 
 

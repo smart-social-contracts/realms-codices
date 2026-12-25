@@ -2,7 +2,7 @@
 
 from ggg_sdk import hook, realm
 
-from .departments import DEPARTMENTS
+from .payroll import start_payroll
 
 
 @hook
@@ -17,6 +17,5 @@ def on_stage_change(args):
                                     "The realm has entered **beta**: taxes and fees are now active. Please settle "
                                     "your membership invoice (`%s %s`) in the *Invoices* section."
                                     % (fee, realm.currency))
-    for d in DEPARTMENTS:
-        realm.effect("payroll_run", department=d["name"], period="beta")
+    start_payroll()
     return {"invoiced": billed}

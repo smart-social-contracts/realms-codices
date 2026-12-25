@@ -37,8 +37,9 @@ realms-gos checkout this repository is a submodule of.
 
 `tests/e2e` runs a codex on the real realm wasm with a real token ledger, on PocketIC: a local Internet Computer, with
 nothing deployed. `test_agora_beta.py` takes Agora from alpha to beta and checks on the ledger that the citizens are
-billed and the officers paid. It needs a realms-gos checkout, which it builds the wasm from, and the PocketIC server that
-[test-codices.yml](.github/workflows/test-codices.yml) names; without `POCKET_IC_BIN` it does not run.
+billed and the officers paid, month after month. It needs a realms-gos checkout, which it builds the wasm from, and the
+PocketIC server that [test-codices.yml](.github/workflows/test-codices.yml) names; without `POCKET_IC_BIN` it does not
+run.
 
 ```bash
 pip install -r <realms-gos>/requirements.txt pytest pocket-ic==3.1.2 cryptography cbor2  # Python 3.10

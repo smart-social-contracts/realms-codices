@@ -11,10 +11,11 @@ A realm takes one file, `backend/hooks.py`. It is built from `src/`: edit those 
 
 ```text
 src/
-├── codex.py          where to start: the three hooks
+├── codex.py          where to start: the hooks
 ├── setup.py          init: creates the departments and courts
 ├── members.py        on_user_register: the welcome, and the invoice once the realm bills
 ├── billing.py        on_stage_change: what starts at beta
+├── payroll.py        pay_salaries: the salaries of the month, in batches
 ├── courts.py         the three courts
 ├── settings.py       names the files share
 └── departments/      parliament.py, government.py, economy.py, justice.py: seats and powers of each
@@ -28,7 +29,8 @@ Comments name the countries a rule follows, with the provision.
 |------|--------------|
 | `init` | Enforces invite-only registration, names the realm if unnamed, creates the departments, their seats and the courts that do not exist yet |
 | `on_user_register` | Alpha: a welcome notice, nothing to pay. Beta/production: registration invoice + notice |
-| `on_stage_change` | Entering beta: membership invoice for every non-admin member, payroll for each salaried department |
+| `on_stage_change` | Entering beta: membership invoice for every non-admin member, and the payroll starts |
+| `pay_salaries` | Every hour from beta on: each department pays up to 100 of this month's salaries not yet paid, as far as its fund goes. The rest wait for the next hour |
 
 `on_stage_change` bills at `beta`, which no operation of the realm reaches yet: only the launch changes the stage,
 to `alpha`.

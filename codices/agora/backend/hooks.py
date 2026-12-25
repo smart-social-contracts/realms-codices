@@ -124,6 +124,44 @@ JUSTICE = {
 DEPARTMENTS = [PARLIAMENT, GOVERNMENT, ECONOMY, JUSTICE]  # a parent comes before the departments under it
 
 
+# --- settings.py ---
+# What the other files share.
+
+NAME = "Agora"
+BILLING = ("beta", "production")
+DASHBOARD = "/extensions/member_dashboard"
+
+
+# --- payroll.py ---
+# The salaries: paid once a month, a batch at a time.
+
+# Everyone is paid at least once a month (Spain, Estatuto de los Trabajadores Art. 29.1). The month is the calendar's, in
+# the realm's time zone, and its salaries are paid from its first day.
+#
+# Not taken from a country: a department pays those it has money for and the others as soon as it has more, so a month
+# may end with someone unpaid. The next month starts anew: what was not paid of the month before is not paid by itself.
+
+
+
+EVERY = 3600  # seconds between two batches
+BATCH = 100  # salaries a department pays at a time, so that thousands do not have to fit in one run
+
+
+def start_payroll():
+    realm.schedule(pay_salaries, EVERY)
+
+
+@hook
+def pay_salaries(args):
+    """Every department pays this month's next batch: the realm skips those already paid."""
+    if realm.stage not in BILLING:
+        return {"skipped": realm.stage}
+    month = realm.today[:7]
+    for d in DEPARTMENTS:
+        realm.effect("payroll_run", department=d["name"], period=month, limit=BATCH)
+    return {"month": month}
+
+
 # --- billing.py ---
 # What happens when the realm starts to bill.
 
@@ -139,17 +177,8 @@ def on_stage_change(args):
                                     "The realm has entered **beta**: taxes and fees are now active. Please settle "
                                     "your membership invoice (`%s %s`) in the *Invoices* section."
                                     % (fee, realm.currency))
-    for d in DEPARTMENTS:
-        realm.effect("payroll_run", department=d["name"], period="beta")
+    start_payroll()
     return {"invoiced": billed}
-
-
-# --- settings.py ---
-# What the other files share.
-
-NAME = "Agora"
-BILLING = ("beta", "production")
-DASHBOARD = "/extensions/member_dashboard"
 
 
 # --- members.py ---
@@ -193,13 +222,16 @@ COURTS = [
 
 @hook
 def init(args):
-    """Enforce the codex's registration policy, then create the departments and courts that do not exist yet."""
+    """Enforce the codex's registration policy, then create the departments and courts that do not exist yet.
+    A realm that already bills when this version is installed starts to pay its salaries now."""
     wanted = {"open_registration": realm.setting("onboarding.registration.open_registration", False)}
     if not realm.info.get("name"):
         wanted["name"] = NAME
     if any(realm.info.get(k) != v for k, v in wanted.items()):
         realm.configure(**wanted)
     create_departments()
+    if realm.stage in BILLING:
+        start_payroll()
     return {"codex": "agora"}
 
 

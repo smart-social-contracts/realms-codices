@@ -11,4 +11,5 @@ GG is Germany's constitution and CE is Spain's, both as read in December 2026.
 
 from .billing import on_stage_change
 from .members import on_user_register
+from .payroll import pay_salaries
 from .setup import init
