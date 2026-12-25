@@ -138,19 +138,48 @@ class Organization(above("organization")):
                 if (rule.get("n") or 1) <= 1 and not rule.get("quorum") and not rule.get("veto"):
                     self.ggg.department_set_policy(department=root.id, m=2, n=2)
 
+    # Only the whole realm may let one person decide for one of these departments: with 4 of its 6 seats, Parliament could
+    # otherwise vote that any one of them is enough, for itself or for the judges. The same holds for a department above one
+    # of them, which decides in its place. This is not taken from a country.
     def check_department_set_policy(self, args):
-        """Only the whole realm may let one person decide for one of these departments: with 4 of its 6 seats, Parliament
-        could otherwise vote that any one of them is enough, for itself or for the judges. A department that counts the votes
-        cast needs a quorum of more than one of its seats for the same reason. This is not taken from a country."""
-        if [d for d in Department.each() if d.is_root and self.approved_by(d.id)]:
-            return
-        if args.threshold_of == "cast":
-            alone = int(args.quorum or 0) * int(args.n) <= pct("100")
-        else:
-            alone = int(args.m) < 2
         name = Department.get(args.department).id  # a call may also name it by its number
-        if alone and name in [d["name"] for d in self.departments]:
+        alone = self._alone(args.m, args.n, args.quorum, args.threshold_of)
+        if alone and self._above_ours(name) and not self._whole_realm():
             return self.deny("only the whole realm may let one person decide for " + name)
+
+    def check_department_edit(self, args):
+        if not args.parent or self._whole_realm() or not self._above_ours(Department.get(args.department).id):
+            return
+        for d in self._line(args.parent):
+            rule = d.policy or {}
+            if self._alone(rule.get("m") or 1, rule.get("n") or 1, rule.get("quorum"), rule.get("threshold_of")):
+                return self.deny("one person decides for " + d.id + ": only the whole realm may put this department under it")
+
+    def check_department_create(self, args):
+        """A new department starts with one person deciding, so one of these does not come back that way."""
+        if args.department in [d["name"] for d in self.departments] and not self._whole_realm():
+            return self.deny("only the whole realm may create " + args.department + " again")
+
+    def _alone(self, m, n, quorum, basis):
+        """Whether one yes can pass such a rule. The realm turns ``m`` of ``n`` into a share, rounded down, so with a huge
+        ``n`` two are as good as one. A department that counts the votes cast needs a quorum of more than one seat."""
+        share = int(quorum or 0) if basis == "cast" else int(m) * pct("100") // int(n)
+        return share * int(n) <= pct("100")
+
+    def _whole_realm(self):
+        return any([self.approved_by(d.id) for d in Department.each() if d.is_root])
+
+    def _above_ours(self, name):
+        """Whether the department is one of these or stands above one."""
+        return any([d.id == name for own in self.departments for d in self._line(own["name"])])
+
+    def _line(self, name):
+        """The department and those above it, without the root."""
+        line, d = [], Department.get(name)
+        while d is not None and not d.is_root:
+            line.append(d)
+            d = Department.get(d.parent) if d.parent else None
+        return line
 
     def compute_member_realm_report(self, realm, vote, action):
         """Who decides this realm's word in a vote of a realm it is a member of: the Government. In the EU's Council each

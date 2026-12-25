@@ -108,6 +108,15 @@ def voted(op, voters=PARLIAMENT, **args):
     return p
 
 
+def parliament(op, **args):
+    """Parliament's vote for ``op``, also in the place of a department under it."""
+    p = Proposal[ok("proposal_create", "alice", title=op, department="Parliament", action={"op": op, "args": args})["proposal"]]
+    for name in PARLIAMENT:
+        if p.status == "voting":
+            ok("proposal_vote", name, proposal=p.id, choice="yes")
+    return p
+
+
 def installs(chapters, voters, **args):
     p = voted("codex_install", voters, **change_list(chapters, realm="spain", replaces=active_id()), **args)
     run_job()
@@ -321,14 +330,12 @@ def test_nobody_takes_the_only_seat_of_a_department_alone(realm):
 
 @pytest.mark.parametrize("department", ("Parliament", "Justice"))
 @pytest.mark.parametrize("rule", ({"m": 1, "n": 1}, {"m": 1, "n": 6}, {"m": 1, "n": 1, "quorum": 10**8}, {"m": 4, "n": 6, "threshold_of": "cast"},
-                                  {"m": 4, "n": 5, "quorum": 2 * 10**7, "threshold_of": "cast"}))
+                                  {"m": 4, "n": 5, "quorum": 2 * 10**7, "threshold_of": "cast"},
+                                  {"m": 2, "n": 2 * 10**8 + 1}))
 def test_only_the_whole_realm_lets_one_person_decide_for_a_department(realm, department, rule):
     seated()
     was, asked = Department[department].policy, {"department": department, **rule}
-    p = Proposal[ok("proposal_create", "alice", title="Alone", department="Parliament",
-                    action={"op": "department_set_policy", "args": asked})["proposal"]]
-    for name in PARLIAMENT:
-        ok("proposal_vote", name, proposal=p.id, choice="yes")
+    p = parliament("department_set_policy", **asked)
     assert p.status == "failed" and "only the whole realm may let one person decide" in str(p.result)
     assert Department[department].policy == was
     assert voted("department_set_policy", MEMBERS, **asked).status == "executed"
@@ -339,20 +346,44 @@ def test_a_department_named_by_its_number_is_the_same_department(realm):
     seated()
     number = Department["Justice"]._id
     assert Department[number].id == "Justice"
-    p = Proposal[ok("proposal_create", "alice", title="Alone", department="Parliament",
-                    action={"op": "department_set_policy", "args": {"department": number, "m": 1, "n": 1}})["proposal"]]
-    for name in PARLIAMENT:
-        ok("proposal_vote", name, proposal=p.id, choice="yes")
-    assert p.status == "failed" and majority("Justice") == (3, 3)
+    assert parliament("department_set_policy", department=number, m=1, n=1).status == "failed" and majority("Justice") == (3, 3)
+
+
+def test_only_the_whole_realm_puts_one_person_above_a_department(realm):
+    seated()
+    for council, above in (("Council", "Parliament"), ("Cabinet", "Council")):  # a new department starts as 1 of 1
+        assert parliament("department_create", department=council, parent=above).status == "executed"
+    assert parliament("department_set_policy", department="Cabinet", m=2, n=3).status == "executed"
+    for council in ("Council", "Cabinet"):  # Cabinet itself takes two, but Council may decide in its place
+        p = parliament("department_edit", department="Justice", parent=council)
+        assert p.status == "failed" and "one person decides for Council" in str(p.result)
+    assert Department["Justice"].parent.id == "Parliament"
+    assert parliament("department_set_policy", department="Council", m=2, n=3).status == "executed"
+    assert parliament("department_edit", department="Justice", parent="Cabinet").status == "executed"
+    for council in ("Council", "Cabinet"):  # now it stands above the judges
+        assert parliament("department_set_policy", department=council, m=1, n=1).status == "failed"
+    assert parliament("department_edit", department="Justice", description="The courts").status == "executed"
+    assert voted("department_set_policy", MEMBERS, department="Council", m=1, n=1).status == "executed" and failures() == {}
+
+
+def test_a_department_deleted_does_not_come_back_with_one_person(realm):
+    seated()
+    assert parliament("position_close", position="justice.judge").status == "executed"
+    assert parliament("department_delete", department="Justice").status == "executed" and Department["Justice"] is None
+    p = parliament("department_create", department="Justice", parent="Parliament")
+    assert p.status == "failed" and "only the whole realm may create Justice" in str(p.result) and Department["Justice"] is None
+
+
+def test_a_new_department_that_stands_above_none_of_them_may_have_one_person(realm):
+    seated()
+    assert parliament("department_create", department="Archive", parent="Government").status == "executed"
+    assert parliament("department_set_policy", department="Archive", m=1, n=2).status == "executed" and failures() == {}
 
 
 @pytest.mark.parametrize("rule", ({"m": 2, "n": 6}, {"m": 4, "n": 6, "quorum": 5 * 10**7, "threshold_of": "cast"}))
 def test_parliament_votes_a_rule_that_takes_more_than_one(realm, rule):
     seated()
-    p = Proposal[ok("proposal_create", "alice", title="Easier", department="Parliament",
-                    action={"op": "department_set_policy", "args": {"department": "Parliament", **rule}})["proposal"]]
-    for name in PARLIAMENT:
-        ok("proposal_vote", name, proposal=p.id, choice="yes")
+    p = parliament("department_set_policy", department="Parliament", **rule)
     assert p.status == "executed", p.result
 
 
