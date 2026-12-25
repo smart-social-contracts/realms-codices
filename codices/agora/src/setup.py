@@ -8,7 +8,7 @@ from .debts import start_collecting
 from .payroll import start_payroll
 from .seats import policy
 from .settings import BILLING, NAME, vote_together
-from .updates import remember_version, set_voting_rules, update_department
+from .updates import OLDER, remember_version, set_voting_rules, update_department, update_older
 
 
 @hook
@@ -43,5 +43,9 @@ def create_departments():
             realm.seed_department({**d, "policy": policy(d)})
             if "parent" in d:
                 realm.effect("department_edit", department=d["name"], parent=d["parent"])
+    if not realm.memory.get("departments"):
+        for name in OLDER:
+            if name in existing:
+                update_older(name)
     if "Justice" not in existing:
         realm.seed_courts(COURTS, "Department:Justice")

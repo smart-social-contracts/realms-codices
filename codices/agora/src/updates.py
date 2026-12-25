@@ -5,13 +5,17 @@
 # (lex posterior generalis non derogat priori speciali, in Spain, Germany and the other civil law countries).
 #
 # For that, Agora remembers what its last version set, and changes only what differs from it and still is as it was left.
-# A realm whose Agora is older than that memory gets the permissions it lacks and nothing else.
+# A realm whose Agora is older than that memory gets the permissions it lacks, and a majority where nobody had set how many
+# must agree, which leaves one person to decide.
 
 from ggg_sdk import key, realm
 
 from .departments import DEPARTMENTS
-from .seats import policy
-from .settings import DAY, PERCENT
+from .seats import ask_for_majority, ours
+from .settings import DAY, PERCENT, one_decides
+
+# What version 1 created without saying how many must agree, and this version does not have.
+OLDER = ["Congress", "Civil Registry", "Defense", "Social Security", "Infrastructure"]
 
 
 def definition(d):
@@ -54,10 +58,17 @@ def update_department(d):
             realm.effect("position_close", position=now["id"])
             after -= now["headcount"]
     rule = found["department"]["policy"] or {}
-    left = policy(was, before) if before else {}
-    if after and (rule.get("m"), rule.get("n")) == (left.get("m"), left.get("n")) and policy(d, after) != left:
-        realm.effect("department_set_policy", department=d["name"], quorum=rule.get("quorum", 0),
-                     veto=rule.get("veto", []), **policy(d, after))
+    resized = after != before or new["unanimous"] != was["unanimous"]
+    if after and (resized and ours(rule, was, before) or old is None and one_decides(rule)):
+        ask_for_majority(d, after, rule)
+
+
+def update_older(name):
+    """No one decides alone in a department of version 1 either."""
+    found = realm.call("department_get", department=name)
+    seats = sum(p["headcount"] for p in found["positions"] if p["status"] != "closed")
+    if one_decides(found["department"]["policy"] or {}):
+        ask_for_majority({"name": name}, seats or 1, {})
 
 
 def voting_rules():
@@ -76,4 +87,5 @@ def set_voting_rules():
 
 
 def remember_version():
-    realm.remember({"departments": {d["name"]: definition(d) for d in DEPARTMENTS}, "voting": voting_rules()})
+    realm.remember({**realm.memory, "departments": {d["name"]: definition(d) for d in DEPARTMENTS},
+                    "voting": voting_rules()})

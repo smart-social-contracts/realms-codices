@@ -1,7 +1,8 @@
 """The salaries: paid once a month, a batch at a time."""
 
 # Everyone is paid at least once a month (Spain, Estatuto de los Trabajadores Art. 29.1). The month is the calendar's, in
-# the realm's time zone, and its salaries are paid from its first day.
+# the realm's time zone, and its salaries are paid from its first day, in advance, as Germany pays its officials and judges
+# (Bundesbesoldungsgesetz § 3(4)).
 #
 # A department pays those it has money for and the others as soon as it has more, what is owed of an earlier month
 # first. A salary can be claimed for a year (Spain, Estatuto de los Trabajadores Art. 59), so after a year the realm stops
@@ -16,6 +17,7 @@
 
 from ggg_sdk import hook, realm
 
+from .debts import DEBTS
 from .departments import DEPARTMENTS
 from .settings import BILLING, EVERY, PERCENT, since_billing
 
@@ -29,14 +31,17 @@ def start_payroll():
 
 @hook
 def pay_salaries(args):
-    """Every department pays the next batch of each month it owes: the realm skips those already paid."""
+    """Every department pays the next batch of each month it owes: the realm skips those already paid. A vote may have deleted
+    a department."""
     if realm.stage not in BILLING:
         return {"skipped": realm.stage}
     months = months_owed(since_billing(), realm.today)
+    there = {d["id"] for d in realm.every("department_list", "departments")}
     for month, since, until in months:
         for d in DEPARTMENTS:
-            realm.effect("payroll_run", department=d["name"], period=month, limit=BATCH, since=since, until=until,
-                         withhold=int(realm.setting("taxes.withhold_percent", 30) * PERCENT))
+            if d["name"] in there:
+                realm.effect("payroll_run", department=d["name"], period=month, limit=BATCH, since=since, until=until,
+                             withhold=int(realm.setting("taxes.withhold_percent", 30) * PERCENT), kinds=DEBTS)
     return {"months": [m[0] for m in months]}
 
 

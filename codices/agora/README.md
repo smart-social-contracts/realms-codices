@@ -33,11 +33,11 @@ Comments name the countries a rule follows, with the provision.
 | `init` | Enforces invite-only registration, names the realm if unnamed, sets the quorum, threshold and days of a vote of the whole realm, creates the departments, their seats and the courts that do not exist yet, and changes in the others what this version changes. What the realm voted for itself stays |
 | `on_user_register` | Alpha: a welcome notice, nothing to pay. Beta/production: registration invoice + notice |
 | `on_stage_change` | Entering beta: membership invoice for every non-admin member, and the payroll starts |
-| `pay_salaries` | Every hour from beta on: each department pays up to 100 of the salaries it owes of each month, the oldest month first and at most a year back, as far as its fund goes. Up to 30 % of a salary pays the employee's own overdue invoices |
-| `collect_taxes` | Every hour from beta on: asks the ledger about the invoices past their date, adds a surcharge of 5 % to a late tax or fee, and suspends the member 30 days later |
-| `on_invoice_paid` | Ends that suspension once nothing is overdue |
+| `pay_salaries` | Every hour from beta on: each department pays up to 100 of the salaries it owes of each month, the oldest month first and at most a year back, as far as its fund goes. Up to 30 % of a salary pays the employee's own overdue taxes and fees, never a court's fine |
+| `collect_taxes` | Every hour from beta on: asks the ledger about the invoices past their date, adds a surcharge of 5 % to a late tax or fee, and suspends the member 30 days later, once the ledger has said again that it is unpaid. An unpaid surcharge suspends too |
+| `on_invoice_paid` | Ends that suspension with the payment of the last tax, fee or surcharge past its date |
 | `check_appointment` | Refuses a new office to a member suspended for a debt |
-| `on_seats_change` | A department with more or fewer seats needs more or fewer votes, unless it voted a rule of its own |
+| `on_seats_change` | A department with more seats needs more votes, unless it voted a rule of its own |
 
 The launch puts the realm in `alpha`. Parliament then votes to enter `beta` and `production` (`realm_stage_set`), and
 sets the days, surcharge and shares above (`codex_setting_set`).
@@ -63,9 +63,16 @@ it lets Parliament appoint and remove ministers and judges.
 The numbers are a start for a small realm, not a rule: a realm of thousands may want 200 judges. The codex works out how
 many must agree from the seats, so changing a `headcount` in `src/departments/` is enough before the departments exist.
 
-Afterwards a vote changes them, of the department or of one above it, in two steps: first `department_set_policy` with the
-new count, then `position_edit` with the new `headcount`. The realm keeps the count as a number ("4 of 6"), so a new
-seat does not change it by itself. In that order Justice cannot fill a new seat in between.
+Afterwards a vote changes them (`position_edit` with the new `headcount`), of the department or of one above it. How many
+must agree then follows by these rules:
+
+- **More seats raise the majority** in the same vote: from 6 seats to 11, Parliament goes from 4 votes to 6. A department
+  that voted a rule of its own (`department_set_policy`) keeps it.
+- **Fewer seats do not lower it.** Parliament cut to 4 seats still needs 4 votes, until `department_set_policy` is voted
+  too. Otherwise 4 of the 6 could take seats away, vote by vote, until one person decided for all.
+- **It is never one person.** With a single seat a department needs 2 votes, which it cannot get.
+- **A department with too few people for its majority decides nothing:** the one above it does, and for Parliament that is
+  the whole realm.
 
 ## Who decides
 
@@ -159,11 +166,15 @@ Declared in `manifest.json` (`access_manager`, `member_manager`, `justice_litiga
 Version 2 replaces the departments of version 1 for new realms. A realm that upgrades keeps the ones it has, Congress
 and the others, where they are, and gains the Parliament and the Government it lacks, with no one in them. It moves or
 deletes departments by its own votes. In Justice and Economy, which both versions have, the seats of version 2 gain the
-permissions they lack, and the number of seats, the salaries and the majority stay.
+permissions they lack, and the number of seats, the salaries and the majority stay. Version 1 did not say how many must
+agree in Congress, Civil Registry, Justice, Defense, Social Security and Infrastructure, so one person decides there. The
+upgrade asks for more than half of their seats, all of them in Justice, unless a vote had set a rule. Departments the
+realm created itself stay as they are, also those where one person decides.
 
 From version 2 on, the codex remembers what it set. A later version changes the permissions, seats, salaries, majorities
-and voting rules that differ from the version before, except those the realm has changed by a vote. A seat that loses
-places keeps them while they are taken, and one that is dropped closes only when it is empty.
+and voting rules that differ from the version before, except those the realm has changed by a vote. Nobody loses an
+office by it: a seat with more people in it than the new version gives it keeps its places, and one that is dropped but
+taken stays open. That is decided when the version is installed: later, a vote takes them away.
 
 ## Usage
 

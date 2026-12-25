@@ -8,12 +8,12 @@
 #
 # It has a say in who the judges are:
 # - Spain: the two chambers propose eight of the twelve constitutional judges (CE Art. 159).
-# - Germany: the two chambers elect the judges of the Constitutional Court (GG Art. 93).
+# - Germany: the two chambers elect the judges of the Constitutional Court (GG Art. 93(2)).
 # - United States: the President's judges need the Senate's consent (Constitution, Art. II, section 2).
 #
-# It decides when the realm goes from one stage to the next, as when money starts to flow (beta), and what a late
-# taxpayer owes (see debts.py). Taxes and their surcharges are set by law in both countries: Spain, CE Art. 133; Germany,
-# GG Art. 105.
+# It decides what a late taxpayer owes (see debts.py): taxes and their surcharges are set by law in both countries (Spain,
+# CE Art. 133; Germany, GG Art. 105). It also decides when the realm goes from one stage to the next, as when money starts to
+# flow (beta): not taken from a country, as none has such stages.
 #
 # More than half of all its seats must agree. That is stricter than an ordinary law in Spain, where half of the members
 # present is the bar (CE Art. 79), or in Germany, where it is half of the votes cast (GG Art. 42).

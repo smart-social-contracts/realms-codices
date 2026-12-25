@@ -106,7 +106,8 @@ def healthy(realm):
 def decide(realm, op, **args):
     """The members vote for ``op``, in a vote of the whole realm: the founder last, who never pays and is
     suspended in the story: the vote is over by then."""
-    return realm.vote("", [*OFFICERS, "carl", "ada", "founder"], "proposal_create", title=op,
+    joined = [n for n in ("nora",) if n in realm.people]  # she joins late in the story
+    return realm.vote("", [*OFFICERS, "carl", "ada", *joined, "founder"], "proposal_create", title=op,
                       action={"op": op, "args": args})
 
 
@@ -167,8 +168,8 @@ def test_nobody_is_paid_twice_in_a_month(agora):
 
 
 def test_the_next_month_a_salary_pays_the_debts_first(agora):
-    """Sara pays her fee in time, and the money of who pays without a check is found. The others owe it when the next
-    salary comes, and it pays the fee and the surcharge."""
+    """Sara pays her fee in time. The others owe it when the next salary comes, and it pays the fee; the surcharge is due a
+    month later."""
     agora.pay("sara", invoices(agora, "sara", "membership")[0])
     fund_departments(agora)
     agora.canister.wait(32 * DAY)
@@ -203,9 +204,10 @@ def test_the_rights_come_back_with_the_last_payment(agora):
     agora.pay("carl", invoices(agora, "carl", "membership")[0])
     standing = lambda: agora.read("member_standing", user=agora.who("carl"))["status"]  # noqa: E731
     (extra,) = invoices(agora, "carl", f"surcharge:{carls_fee(agora)}")
-    if extra["status"] == "overdue":
-        assert standing() == "suspended"
-    agora.pay("carl", extra)
+    assert standing() == "suspended"  # the surcharge, billed over a month ago, is late too
+    # He pays it and does not tell the realm, which finds the money by itself.
+    agora.ledger.mint(agora.id, int(extra["amount"]), bytes.fromhex(extra["pay_to"]["subaccount"]))
+    hours(agora, 1)
     assert standing() == "active" and healthy(agora)
 
 
@@ -214,12 +216,25 @@ def test_parliament_changes_what_a_late_payer_owes(agora):
     assert agora.read("codex_status")["config"]["taxes"]["surcharge_percent"] == 3
     assert "from 0 to 20" in agora.call("codex_setting_set", "sara", path="taxes.surcharge_percent", value=50)["error"]
     assert "not a setting" in agora.call("codex_setting_set", "sara", path="governance.quorum_percent", value=1)["error"]
+    agora.ok("realm_join", "nora", code=agora.ok("invite_create", "ctl", max_uses=1)["invite"]["code"])
+    (fee,) = invoices(agora, "nora", "registration")
+    agora.canister.wait(31 * DAY)
+    hours(agora, 2)
+    assert [int(i["amount"]) for i in invoices(agora, "nora", f"surcharge:{fee['id']}")] == [UNIT * 3 // 100]
 
 
 def test_a_majority_follows_the_number_of_seats(agora):
     decide(agora, "position_edit", position="parliament.representative", headcount=10)
     policy = agora.read("department_get", department="Parliament")["department"]["policy"]
     assert (policy["m"], policy["n"]) == (6, 11) and healthy(agora)
+
+
+def test_nobody_seats_themselves_as_the_only_judge(agora):
+    """With one seat left and nobody in it, a minister's appointment is a proposal of Parliament, which is above Justice."""
+    decide(agora, "department_expel", department="Justice", user=agora.who("julia"))
+    decide(agora, "position_edit", position="justice.judge", headcount=1)
+    asked = agora.ok("appoint", "pablo", user=agora.who("pablo"), position="justice.judge")
+    assert agora.read("proposal_get", proposal=asked["proposal"])["proposal"]["status"] == "voting" and healthy(agora)
 
 
 def test_a_department_pays_those_it_has_money_for_and_the_others_when_it_has_more(new_realm):

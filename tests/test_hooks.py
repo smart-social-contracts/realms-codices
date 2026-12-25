@@ -76,7 +76,8 @@ def test_agora_init_creates_its_departments_and_courts_each_after_its_parent():
 
 def test_agora_works_out_how_many_must_agree_from_the_seats():
     policy = hooks("agora")["policy"]
-    assert [policy({"positions": [{"headcount": n}]})["m"] for n in (1, 2, 5, 6, 200)] == [1, 2, 3, 4, 101]
+    assert [policy({"positions": [{"headcount": n}]})["m"] for n in (2, 5, 6, 200)] == [2, 3, 4, 101]
+    assert policy({"positions": [{"headcount": 1}]}) == {"m": 2, "n": 2}  # 1 of 1 would be one person, with no vote
     assert policy({"unanimous": True, "positions": [{"headcount": 200}]}) == {"m": 200, "n": 200}
 
 
@@ -116,7 +117,12 @@ def test_agora_installed_in_a_realm_that_bills_starts_the_payroll():
     assert "codex_task_schedule" in ops(run("agora", "init", status="beta")[1])
 
 
-def test_agora_pays_what_it_owes_of_each_month_the_oldest_first():
+DEPARTMENTS = {"departments": [{"id": d} for d in ("Administration", "Parliament", "Government", "Economy", "Justice")],
+               "next": None}
+
+
+def test_agora_pays_what_it_owes_of_each_month_the_oldest_first(monkeypatch):
+    monkeypatch.setitem(READS, "department_list", DEPARTMENTS)
     result, effects = run("agora", "pay_salaries", status="beta", stages={"alpha": "2026-01-01", "beta": "2026-07-15"})
     assert result == {"months": ["2026-07", "2026-08", "2026-09"]}
     assert [a["department"] for _, a in effects[:4]] == ["Parliament", "Government", "Economy", "Justice"]
@@ -124,8 +130,15 @@ def test_agora_pays_what_it_owes_of_each_month_the_oldest_first():
         ("2026-07", "2026-07-15", "2026-08-01"), ("2026-08", "2026-08-01", "2026-09-01"),
         ("2026-09", "2026-09-01", "2026-10-01")]
     assert all((op, a["limit"], a["withhold"]) == ("payroll_run", 100, 30_000_000) for op, a in effects)
+    assert effects[0][1]["kinds"] == ["membership", "registration", "TaxDeclaration", "surcharge"]  # and no court's fine
     assert run("agora", "pay_salaries", status="alpha")[1] == []
     assert run("agora", "pay_salaries", status="beta")[0] == {"months": ["2026-09"]}  # no date kept: from now on
+
+
+def test_agora_pays_no_department_that_the_realm_deleted(monkeypatch):
+    left = {"departments": [d for d in DEPARTMENTS["departments"] if d["id"] != "Economy"], "next": None}
+    monkeypatch.setitem(READS, "department_list", left)
+    assert [a["department"] for _, a in run("agora", "pay_salaries", status="beta")[1]] == ["Parliament", "Government", "Justice"]
 
 
 def test_agora_looks_back_a_year_and_no_more():
@@ -133,33 +146,103 @@ def test_agora_looks_back_a_year_and_no_more():
     assert (months[0][0], months[-1], len(months)) == ("2025-01", ("2026-01", "2026-01-01", "2026-02-01"), 13)
 
 
-def due_invoices(monkeypatch, rows):
-    """The realm answers invoice_due_list with ``rows``, by status and what else is asked."""
-    def answer(**kw):
-        return {"invoices": rows.get((kw["status"], kw.get("payer_status"))) or [], "next": None}
-    monkeypatch.setitem(READS, "invoice_due_list", answer)
+NOW, DAY = 1_790_000_000, 86400
+
+
+class Taxes:
+    """The realm's invoices and members as Agora reads them, and the runs of ``collect_taxes`` over them."""
+
+    def __init__(self, monkeypatch, **standing):
+        self.rows, self.memory, self.standing = [], {}, {"carl": "active", **standing}
+        monkeypatch.setitem(READS, "invoice_due_list", self.due)
+        monkeypatch.setitem(READS, "member_standing", lambda user: {
+            "status": self.standing[user], "reason": "debt" if self.standing[user] == "suspended" else ""})
+
+    def bill(self, late, user="carl", status="overdue", reason="membership", surcharged=True):
+        """An invoice due ``late`` days ago; its id."""
+        self.rows.append({"id": "INV-%d" % (len(self.rows) + 1), "payer": "User:" + user, "amount": "1000", "symbol": "REALM",
+                          "status": status, "reason": reason, "due_at": NOW - late * DAY, "surcharged": surcharged})
+        return self.rows[-1]["id"]
+
+    def due(self, status, due_before, payer=None, kinds=None, surcharged=None, payer_status=None, count=100, **page):
+        """As invoice_due_list: a page counts the rows it reads, not those that match."""
+        start = page.get("from", 1)
+        rows = [(n, r) for n, r in enumerate(self.rows, 1)
+                if n >= start and (payer == r["payer"] if payer else r["status"] == status)][:count + 1]
+        found = [r for _, r in rows[:count] if r["status"] == status and r["due_at"] < due_before
+                 and (kinds is None or r["reason"].partition(":")[0] in kinds) and surcharged in (None, r["surcharged"])
+                 and payer_status in (None, self.standing[r["payer"][5:]])]
+        return {"invoices": found, "next": rows[count][0] if len(rows) > count else None}
+
+    def collect(self):
+        """One run: its effects, without the memory it keeps and the notices."""
+        effects = run("agora", "collect_taxes", status="beta", memory=self.memory)[1]
+        (self.memory,) = [a["memory"] for op, a in effects if op == "codex_remember"]
+        return [(op, a.get("invoice") or a["user"]) for op, a in effects if op not in ("codex_remember", "notification_send")]
 
 
 def test_agora_follows_up_late_taxes_in_steps(monkeypatch):
-    bill = {"payer": "User:carl", "amount": "1000", "symbol": "REALM", "reason": "membership"}
-    due_invoices(monkeypatch, {("pending", None): [{"id": "INV-1", **bill}], ("overdue", None): [{"id": "INV-2", **bill}],
-                               ("overdue", "active"): [{"id": "INV-3", **bill}, {"id": "INV-4", **bill}]})
+    taxes = Taxes(monkeypatch)
+    pending, fee = taxes.bill(0.1, status="pending"), taxes.bill(1, surcharged=False)
+    assert taxes.collect() == [("invoice_surcharge", fee), ("invoice_refresh", pending)]
     effects = run("agora", "collect_taxes", status="beta")[1]
-    assert ops(effects) == ["invoice_refresh", "invoice_surcharge", "notification_send", "user_set_status", "notification_send"]
-    assert effects[0][1] == {"invoice": "INV-1"} and (effects[1][1]["invoice"], effects[1][1]["amount"]) == ("INV-2", 50)
-    assert effects[3][1] == {"user": "carl", "status": "suspended", "reason": "debt"}
+    (extra,) = [a for op, a in effects if op == "invoice_surcharge"]
+    assert (extra["amount"], extra["due_at"]) == (50, NOW + 30 * DAY)
     assert run("agora", "collect_taxes", status="alpha")[1] == []
+
+
+def test_agora_suspends_only_who_still_owes_after_the_ledger_was_asked(monkeypatch):
+    """The realm learns of a payment when it asks: who has paid without telling it is not suspended."""
+    taxes = Taxes(monkeypatch, erin="active")
+    carls, erins = taxes.bill(31), taxes.bill(31, "erin")
+    assert taxes.collect() == [("invoice_refresh", carls), ("invoice_refresh", erins)]
+    taxes.rows[1]["status"] = "paid"  # what the ledger answered
+    assert taxes.collect() == [("user_set_status", "carl")]
+    taxes.standing["carl"] = "suspended"
+    assert taxes.collect() == [("invoice_refresh", carls)]  # and again while they are suspended, to end it
+
+
+def test_agora_suspends_nobody_who_left_or_whom_a_court_suspended_in_between(monkeypatch):
+    taxes = Taxes(monkeypatch)
+    taxes.bill(31)
+    taxes.collect()
+    taxes.standing["carl"] = "inactive"
+    assert taxes.collect() == []
+
+
+def test_agora_suspends_for_a_surcharge_left_unpaid_too(monkeypatch):
+    taxes = Taxes(monkeypatch)
+    extra = taxes.bill(31, reason="surcharge:INV-9")
+    assert taxes.collect() == [("invoice_refresh", extra)] and taxes.collect() == [("user_set_status", "carl")]
+    fine = Taxes(monkeypatch)
+    fine.bill(400, reason="Penalty:PEN-1", surcharged=False)  # a court's
+    assert fine.collect() == fine.collect() == []
+
+
+def test_old_debts_that_nobody_pays_do_not_hide_the_new_ones_from_agora(monkeypatch):
+    taxes = Taxes(monkeypatch, frank="suspended")
+    for _ in range(10_001):
+        taxes.bill(400, "frank")
+    fee = taxes.bill(1, surcharged=False)
+    done = [what for _ in range(12) for what in taxes.collect() if what[1] == fee]
+    assert done == [("invoice_surcharge", fee)]
+    taxes.rows[-1].update(surcharged=True, due_at=NOW - 31 * DAY)
+    done = [what for _ in range(12) for what in taxes.collect() if what[1] in (fee, "carl")]
+    assert done == [("invoice_refresh", fee), ("user_set_status", "carl")]
 
 
 def test_agora_gives_the_rights_back_only_for_a_debt_that_is_paid(monkeypatch):
     paid = {"invoice": "INV-1", "payer": "User:carl", "reason": "membership"}
-    due_invoices(monkeypatch, {})
-    monkeypatch.setitem(READS, "member_standing", {"status": "suspended", "reason": "debt"})
-    assert run("agora", "on_invoice_paid", paid)[1][0] == ["user_set_status", {"user": "carl", "status": "active"}]
+    taxes = Taxes(monkeypatch, carl="suspended")
+    back = ["user_set_status", {"user": "carl", "status": "active"}]
+    assert run("agora", "on_invoice_paid", paid)[1][0] == back
     assert run("agora", "on_invoice_paid", {**paid, "payer": "Organization:x"})[1] == []
-    due_invoices(monkeypatch, {("overdue", None): [{"id": "INV-2"}]})
-    assert run("agora", "on_invoice_paid", paid)[1] == []
-    due_invoices(monkeypatch, {})
+    taxes.bill(-1, status="pending", reason="surcharge:INV-1")  # not due yet
+    assert run("agora", "on_invoice_paid", paid)[1][0] == back
+    for status in ("pending", "overdue"):  # late, whether or not the realm has called it so
+        taxes.rows[-1].update(status=status, due_at=NOW - DAY)
+        assert run("agora", "on_invoice_paid", paid)[0] == {"still": "in debt"}
+    taxes.rows.clear()
     monkeypatch.setitem(READS, "member_standing", {"status": "suspended", "reason": ""})  # by a vote or a judge
     assert run("agora", "on_invoice_paid", paid)[1] == []
 
@@ -170,14 +253,30 @@ def test_agora_refuses_an_office_only_to_who_is_suspended_for_a_debt():
     assert run("agora", "check_appointment", {**asked, "reason": ""})[0] == {}
 
 
-def test_agora_majorities_follow_the_seats_unless_the_department_voted_its_own():
-    asked = {"department": "Parliament", "before": 6, "seats": 11, "policy": {"m": 4, "n": 6, "quorum": 5, "veto": ["x"]}}
-    assert run("agora", "on_seats_change", asked)[1] == [
-        ["department_set_policy", {"department": "Parliament", "quorum": 5, "veto": ["x"], "m": 6, "n": 11}]]
-    judges = {"department": "Justice", "before": 3, "seats": 5, "policy": {"m": 3, "n": 3}}
-    assert run("agora", "on_seats_change", judges)[1][0][1]["m"] == 5
-    assert run("agora", "on_seats_change", {**asked, "policy": {"m": 5, "n": 6}})[1] == []
-    assert run("agora", "on_seats_change", {**asked, "department": "Parks"})[1] == []
+def seats_change(department, before, seats, policy):
+    """The policy after a vote gives ``department`` that many ``seats``."""
+    asked = {"department": department, "before": before, "seats": seats, "policy": policy}
+    effects = run("agora", "on_seats_change", asked)[1]
+    return effects[0][1] if effects else policy
+
+
+def test_agora_majorities_grow_with_the_seats_unless_the_department_voted_its_own():
+    asked = {"m": 4, "n": 6, "quorum": 5, "veto": ["x"]}
+    assert seats_change("Parliament", 6, 11, asked) == {"department": "Parliament", "quorum": 5, "veto": ["x"], "m": 6, "n": 11}
+    assert seats_change("Justice", 3, 5, {"m": 3, "n": 3})["m"] == 5
+    for own in ({"m": 5, "n": 6}, {"m": 2, "n": 3}, {"m": 4, "n": 6, "threshold_of": "cast"}):
+        assert seats_change("Parliament", 6, 11, own) == own
+    assert seats_change("Parks", 6, 11, asked) == asked
+
+
+def test_agora_seats_taken_away_do_not_lower_the_majority():
+    """Else four of six could take seats away, vote by vote, until one person decided for Parliament."""
+    policy = {"m": 4, "n": 6}
+    for before, seats in ((6, 4), (4, 3), (3, 2), (2, 1), (1, 3), (3, 6)):
+        policy = seats_change("Parliament", before, seats, policy)
+        assert policy == {"m": 4, "n": 6}
+    assert seats_change("Parliament", 6, 9, policy)["m"] == 5  # it goes on from there
+    assert seats_change("Justice", 3, 1, {"m": 3, "n": 3}) == {"m": 3, "n": 3}
 
 
 RULES = {"voting_window": 604800, "voting_quorum": 20_000_000, "voting_threshold": 50_000_000}
@@ -271,6 +370,37 @@ def test_a_new_agora_changes_the_seats_that_the_realm_did_not(monkeypatch):
     existing(monkeypatch, space_of(), lambda rows: rows.append({**rows[0], "id": "economy.clerk", "headcount": 1, "filled": 0}),
              {"m": 4, "n": 6})
     assert [op for op, _ in updated(gone)] == ["position_close", "department_set_policy"]
+
+
+def version_1(monkeypatch, justice=None, registry=None):
+    """What a realm on Agora 1.0.0 has of the departments version 2 looks at, each with the rule it left: none, but in Economy."""
+    seats = {"Congress": [("speaker", 1), ("congress_member", 5)], "Civil Registry": [("registrar", 2), ("clerk", 5)],
+             "Justice": [("judge", 2), ("court_clerk", 3)], "Economy": [("treasurer", 1), ("tax_officer", 4)], "Parks": [("gardener", 3)]}
+    rules = {"Economy": {"m": 2, "n": 3}, "Justice": justice, "Civil Registry": registry}
+
+    def department(department):
+        rows = [{"id": f"{department.lower()}.{t}", "title": t, "headcount": n, "salary": 1, "status": "open", "filled": 0,
+                 "profile": f"{department.lower()}.{t}"} for t, n in seats.get(department, [])]
+        return {"department": {"policy": rules.get(department) or {"m": 1, "n": 1, "quorum": 0, "veto": []}}, "positions": rows}
+
+    monkeypatch.setitem(READS, "department_list", {"departments": [{"id": n} for n in ["Administration", *seats]], "next": None})
+    monkeypatch.setitem(READS, "department_get", department)
+    monkeypatch.setitem(READS, "profile_get", {"allowed_to": []})
+
+
+def rules_set(memory=None):
+    effects = run("agora", "init", status="setup", name="Porto", memory=memory)[1]
+    new = {"Parliament", "Government"}
+    return {a["department"]: (a["m"], a["n"]) for op, a in effects if op == "department_set_policy" and a["department"] not in new}
+
+
+def test_nobody_decides_alone_in_a_department_of_version_1_after_the_upgrade(monkeypatch):
+    version_1(monkeypatch)
+    assert rules_set() == {"Congress": (4, 6), "Civil Registry": (4, 7), "Justice": (5, 5)}  # Parks is the realm's own
+    version_1(monkeypatch, justice={"m": 2, "n": 5}, registry={"m": 1, "n": 1, "quorum": 50_000_000})
+    assert rules_set() == {"Congress": (4, 6)}  # what the realm voted stays
+    left = {"Economy": {"permissions": [], "seats": {}, "unanimous": False}}
+    assert rules_set(memory={"departments": left}) == {}  # a later upgrade: Congress voted 1 of 1 since
 
 
 def test_dominion_invoices_in_its_own_currency():
