@@ -133,6 +133,11 @@ class Organization(above("organization")):
                 if (rule.get("n") or 1) <= 1 and not rule.get("quorum") and not rule.get("veto"):
                     self.ggg.department_set_policy(department=root.id, m=2, n=2)
 
+    def compute_member_realm_report(self, realm, vote, action):
+        """Who decides this realm's word in a vote of a realm it is a member of: the Government. In the EU's Council each
+        country is represented by a minister who may commit its government (TEU Art. 16(2))."""
+        return "Government"
+
     def on_position_create(self, event):
         self._seats_changed(event.args["position"])
 

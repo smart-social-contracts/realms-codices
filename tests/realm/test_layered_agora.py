@@ -5,10 +5,10 @@ import pathlib
 import fake_chain
 import pytest
 import world
-from api import orgs, setup
+from api import federation, member_realms, orgs, setup
 from core import localtime
-from ggg import (Calendar, Court, Department, Fund, Invoice, InstallJob, LayeredCodex, Member, Position, Proposal, Realm, Token,
-                 UserProfile)
+from ggg import (Calendar, Court, Department, Fund, Invoice, InstallJob, LayeredCodex, Member, Membership, MembershipVote,
+                 Position, Proposal, Realm, Token, UserProfile)
 from kit import call, denied, fire_timers, later, ok, rows
 from test_treasury import balance_reply, ledger_ok, payouts
 from test_installs import active_id, change_list, run_job
@@ -260,3 +260,14 @@ def test_another_department_changes_nothing(realm):
     seated()
     asked = change_list(edited("finances", 'pct("5")', 'pct("8")'), realm="spain", replaces=active_id())
     assert "does not handle codex.install" in denied("codex_install", "alice", department="Economy", **asked)
+
+
+def test_the_government_decides_the_realms_word_in_the_eu(realm):
+    """A vote of a realm Spain is a member of, as the realm puts it to Spain (api.member_realms)."""
+    action, rule = {"op": "governance_update", "args": {}, "title": "Budget"}, {"voters": "member_realms"}
+    deadline = fake_chain.now() + 7 * DAY
+    Membership(id="eu", name="The EU", status="active")
+    list(member_realms.begin("eu", "The EU", {"id": "FV-1", "action": action, "rule": rule, "deadline": deadline,
+                                              "hash": federation.freeze(action, rule, deadline)}))
+    assert Proposal[MembershipVote["eu:FV-1"].proposal_id].department.id == "Government"
+    assert failures() == {}

@@ -13,7 +13,8 @@ Parliament and the EU's data protection.
 | `finances` | the numbers of debts and salaries | Parliament, within limits |
 | `amendment` | who may change each chapter | the whole realm |
 
-Parliament also brings in the legislation from above, unless it writes on one of these chapters. A vote of the whole realm
+In a realm that is a member of another, such as Spain in the EU, the Government decides Spain's word in the votes of the
+member realms (`organization`). Parliament also brings in the legislation from above, unless it writes on one of these chapters. A vote of the whole realm
 may change anything.
 
 ## Adopting it
