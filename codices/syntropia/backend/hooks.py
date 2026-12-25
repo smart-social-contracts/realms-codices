@@ -34,8 +34,8 @@ def init(args):
 def vote_together():
     """What the whole city decides goes to a vote of its citizens. A realm starts with a root department that one person
     may decide for (1 of 1), as its founder does in setup; left so, any one member of Congress would change the voting
-    rules alone. The votes are counted by the realm's own rules. A people decides by voting (Germany, Grundgesetz Art. 20;
-    Spain, Constitución Art. 23). A stricter rule that the city set stays."""
+    rules alone. The votes are counted by the realm's own rules. The people vote on the laws themselves, as in Switzerland
+    (Federal Constitution Art. 136, 140 and 141). A stricter rule that the city set stays."""
     rule = realm.call("department_get", department="Administration")["department"]["policy"] or {}
     if int(rule.get("n", 1)) > 1 or rule.get("quorum") or rule.get("veto"):
         return
