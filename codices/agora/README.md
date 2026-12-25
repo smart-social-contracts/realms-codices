@@ -17,6 +17,7 @@ src/
 ├── billing.py        on_stage_change: what starts at beta
 ├── payroll.py        pay_salaries: the salaries, in batches, what is owed of earlier months first
 ├── debts.py          who does not pay: surcharge, suspension, and their end
+├── updates.py        what a new version changes in a realm that runs an earlier one
 ├── seats.py          how many seats decide, also when their number changes
 ├── courts.py         the three courts
 ├── settings.py       names the files share
@@ -29,7 +30,7 @@ Comments name the countries a rule follows, with the provision.
 
 | Hook | What it does |
 |------|--------------|
-| `init` | Enforces invite-only registration, names the realm if unnamed, creates the departments, their seats and the courts that do not exist yet |
+| `init` | Enforces invite-only registration, names the realm if unnamed, sets the quorum, threshold and days of a vote of the whole realm, creates the departments, their seats and the courts that do not exist yet, and changes in the others what this version changes. What the realm voted for itself stays |
 | `on_user_register` | Alpha: a welcome notice, nothing to pay. Beta/production: registration invoice + notice |
 | `on_stage_change` | Entering beta: membership invoice for every non-admin member, and the payroll starts |
 | `pay_salaries` | Every hour from beta on: each department pays up to 100 of the salaries it owes of each month, the oldest month first and at most a year back, as far as its fund goes. Up to 30 % of a salary pays the employee's own overdue invoices |
@@ -44,7 +45,7 @@ sets the days, surcharge and shares above (`codex_setting_set`).
 ## Departments
 
 `init` creates them from `src/departments/`, so a founder creates none by hand. A department's name is
-its key: `init` runs again on every install and leaves alone the ones that exist.
+its key: `init` runs again on every install and changes in the ones that exist only what the new version changes.
 
 ```text
 Administration        the root department, which every realm starts with: a vote of all members
@@ -131,10 +132,11 @@ today:
 
 ## Settings
 
-- The realm applies `governance` when the codex is installed in setup: `voting_window_days`, `quorum_percent` and
-  `approval_threshold` become the realm's voting rules, which the founder may still change before the launch. It also
-  applies the policy that `seed` declares for Administration, the root department.
-- The hooks read `onboarding.registration.open_registration`, `fees` and `membership.invoice_validity_days`.
+- `init` makes `governance` the realm's voting rules: `voting_window_days`, `quorum_percent` and `approval_threshold`.
+  A rule that the founder or a vote has set already stays, and the founder may change them before the launch. The realm
+  does not read `governance` by itself, nor the policy that `seed` declares for Administration, the root department.
+- The hooks read `onboarding.registration.open_registration`, `fees`, `governance`, `taxes` and
+  `membership.invoice_validity_days`.
 - `dashboard.public` and `lifecycle.population_target` are meant for the public dashboard, which does not show them
   yet: it asks the realm_settings extension for them, whose backend the realm does not install. Nothing holds the
   realm to that target.
@@ -153,7 +155,12 @@ Declared in `manifest.json` (`access_manager`, `member_manager`, `justice_litiga
 
 Version 2 replaces the departments of version 1 for new realms. A realm that upgrades keeps the ones it has, Congress
 and the others, where they are, and gains the Parliament and the Government it lacks, with no one in them. It moves or
-deletes departments by its own votes.
+deletes departments by its own votes. In Justice and Economy, which both versions have, the seats of version 2 gain the
+permissions they lack, and the number of seats, the salaries and the majority stay.
+
+From version 2 on, the codex remembers what it set. A later version changes the permissions, seats, salaries, majorities
+and voting rules that differ from the version before, except those the realm has changed by a vote. A seat that loses
+places keeps them while they are taken, and one that is dropped closes only when it is empty.
 
 ## Usage
 

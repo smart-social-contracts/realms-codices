@@ -35,7 +35,14 @@
     "invoice_refresh",
     "invoice_surcharge",
     "user_set_status",
-    "member_standing"
+    "member_standing",
+    "governance_update",
+    "department_get",
+    "profile_get",
+    "profile_edit",
+    "position_edit",
+    "position_close",
+    "codex_remember"
   ],
   "show_in_sidebar": false,
   "dependencies": [

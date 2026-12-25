@@ -5,7 +5,7 @@ module are one story, in order.
 """
 
 import pytest
-from conftest import FEE, UNIT, principal
+from conftest import FEE, UNIT, package, principal
 
 PARLIAMENT = ["sara", "rosa", "raul", "rita"]  # four of the six seats: enough to decide
 OFFICERS = {"sara": ("Parliament", "speaker", 5000), **{n: ("Parliament", "representative", 4000) for n in PARLIAMENT[1:]}, "pablo": ("Government", "prime_minister", 5000),
@@ -103,8 +103,9 @@ def healthy(realm):
 
 
 def decide(realm, op, **args):
-    """The members vote for ``op``, in a vote of the whole realm: all but the founder, who never pays and is suspended."""
-    realm.vote("", [*OFFICERS, "carl", "ada"], "proposal_create", title=op,
+    """The members vote for ``op``, in a vote of the whole realm: the founder last, who never pays and is
+    suspended in the story: the vote is over by then."""
+    realm.vote("", [*OFFICERS, "carl", "ada", "founder"], "proposal_create", title=op,
                action={"op": op, "args": args})
 
 
@@ -260,3 +261,28 @@ def test_what_is_owed_of_a_month_is_paid_when_the_money_comes(new_realm):
     give(realm, "DEPT-ECONOMY", 3 * wage)
     hours(realm, 3)
     assert realm.purse("tina") == 2 * SALARIES["tina"] and healthy(realm)
+
+
+def test_a_new_version_changes_the_departments_and_keeps_what_the_realm_voted(new_realm):
+    """The members vote for a version that gives Economy another power and more seats and asks for a higher quorum."""
+    realm = new_realm("agora")
+    rules = lambda: realm.canister.shell("from api.proposals import realm_rule\nprint(realm_rule()['quorum'])").strip()  # noqa: E731
+    assert rules() == "20000000"
+    populate(realm)
+    decide(realm, "position_edit", position="economy.treasurer", salary=1)
+
+    new = package("agora")
+    new["manifest"]["version"] = "9.0.0"
+    new["manifest"]["governance"]["quorum_percent"] = 30
+    assert new["source"].count('{"title": "tax_officer", "headcount": 4, "salary": 2800}') == 1
+    new["source"] = new["source"].replace('{"title": "tax_officer", "headcount": 4,', '{"title": "tax_officer", "headcount": 6,')
+    new["source"] = new["source"].replace('["treasury.view", "treasury.manage", "transfer.create", "transfer.delete"',
+                                          '["contract.terminate", "treasury.view", "treasury.manage", "transfer.create"')
+    decide(realm, "codex_install", **new)
+    assert healthy(realm) and realm.read("codex_status")["codex"]["version"] == "9.0.0"
+    economy = realm.read("department_get", department="Economy")
+    seats = {p["title"]: p for p in economy["positions"]}
+    assert (int(seats["tax_officer"]["headcount"]), int(seats["treasurer"]["salary"])) == (6, 1)
+    assert (economy["department"]["policy"]["m"], economy["department"]["policy"]["n"]) == (4, 7)
+    given = realm.read("profile_get", profile="economy.treasurer")["allowed_to"]
+    assert "contract.terminate" in given and "transfer.delete" not in given and rules() == "30000000"

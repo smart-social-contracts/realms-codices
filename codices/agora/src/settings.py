@@ -6,6 +6,7 @@ NAME = "Agora"
 BILLING = ("beta", "production")
 DASHBOARD = "/extensions/member_dashboard"
 EVERY = 3600  # seconds between two runs of a scheduled function
+DAY = 86400
 PERCENT = 1_000_000  # a share is in hundred-millionths
 
 

@@ -30,13 +30,13 @@ def hooks(codex):
     return space
 
 
-def run(codex, fn, args=None, **realm):
+def run(codex, fn, args=None, memory=None, voting=None, **realm):
     manifest = json.loads((ROOT / "codices" / codex / "manifest.json").read_text())
     space = hooks(codex)
     info = {"name": "", "status": "alpha", "accounting_currency": "REALM", "accounting_currency_decimals": 8,
             "is_capital": True, "open_registration": False, **realm}
     out = space[fn](args or {}, {"config": manifest, "now": 1_790_000_000, "today": "2026-09-21",
-                                  "realm": info})
+                                  "realm": info, "memory": memory or {}, "voting": voting or {"voting_window": 604800}})
     assert out["ok"], out
     assert {op for op, _ in out["effects"]} <= set(manifest["capabilities"])
     assert set(manifest["hooks"]) <= set(space)
@@ -74,12 +74,12 @@ def test_agora_works_out_how_many_must_agree_from_the_seats():
     assert policy({"unanimous": True, "positions": [{"headcount": 200}]}) == {"m": 200, "n": 200}
 
 
-def test_agora_init_leaves_what_exists_alone(monkeypatch):
+def test_agora_init_creates_only_the_departments_that_do_not_exist(monkeypatch):
     """It runs again on every install: a department's name is its key, and the realm refuses a second one."""
-    made = [{"id": name} for name in ("Administration", "Parliament", "Government", "Economy", "Justice")]
+    existing(monkeypatch, space_of())
+    assert updated(economy()) == []
+    made = [{"id": "Administration"}, {"id": "Parliament"}]
     monkeypatch.setitem(READS, "department_list", {"departments": made, "next": None})
-    assert run("agora", "init", name="Porto")[1] == []
-    monkeypatch.setitem(READS, "department_list", {"departments": made[:2], "next": None})
     _, effects = run("agora", "init", name="Porto")
     assert [a["department"] for op, a in effects if op == "department_create"] == ["Government", "Economy", "Justice"]
 
@@ -158,6 +158,96 @@ def test_agora_majorities_follow_the_seats_unless_the_department_voted_its_own()
     assert run("agora", "on_seats_change", judges)[1][0][1]["m"] == 5
     assert run("agora", "on_seats_change", {**asked, "policy": {"m": 5, "n": 6}})[1] == []
     assert run("agora", "on_seats_change", {**asked, "department": "Parks"})[1] == []
+
+
+RULES = {"voting_window": 604800, "voting_quorum": 20_000_000, "voting_threshold": 50_000_000}
+
+
+def test_agora_sets_its_voting_rules_and_leaves_those_the_realm_voted():
+    def set_by(**kw):
+        return [a for op, a in run("agora", "init", **kw)[1] if op == "governance_update"]
+
+    assert set_by() == [{"voting_quorum": 20_000_000, "voting_threshold": 50_000_000}]
+    assert set_by(voting={"voting_window": 180, "voting_quorum": 30_000_000}) == [{"voting_threshold": 50_000_000}]
+    older = {"voting": {**RULES, "voting_quorum": 10_000_000}}  # what the version before set
+    assert set_by(memory=older, voting=older["voting"]) == [{"voting_quorum": 20_000_000}]
+    assert set_by(memory=older, voting={**RULES, "voting_quorum": 15_000_000}) == []
+    assert set_by(memory={"voting": RULES}, voting=RULES) == []
+
+
+def existing(monkeypatch, space, change=lambda positions: None, policy=None, lacking=()):
+    """A realm with Agora's departments as this version makes them, but for ``change`` to Economy's seats, its ``policy``
+    and the permissions its seats are ``lacking``."""
+    made = {d["name"]: d for d in space["DEPARTMENTS"]}
+
+    def department(department):
+        d = made[department]
+        rows = [{"id": space["seat_of"](d["name"], p["title"]), "title": p["title"], "headcount": p["headcount"],
+                 "salary": p["salary"] * 100_000_000, "status": "open", "filled": 1,
+                 "profile": space["seat_of"](d["name"], p["title"])} for p in d["positions"]]
+        rule = space["policy"](d)
+        if department == "Economy":
+            change(rows)
+            rule = policy or rule
+        return {"department": {"policy": rule}, "positions": rows}
+
+    def profile(profile):
+        d = next(d for d in made.values() if profile.startswith(d["name"].lower()))
+        return {"allowed_to": [p for p in d["permissions"] if d["name"] != "Economy" or p not in lacking]}
+
+    monkeypatch.setitem(READS, "department_list", {"departments": [{"id": n} for n in made], "next": None})
+    monkeypatch.setitem(READS, "department_get", department)
+    monkeypatch.setitem(READS, "profile_get", profile)
+
+
+def economy(**changes):
+    """What the version before remembers: this version's departments, with ``changes`` to Economy."""
+    kept = [a for op, a in run("agora", "init")[1] if op == "codex_remember"][0]["memory"]["departments"]
+    return {"departments": {**kept, "Economy": {**kept["Economy"], **changes}}, "voting": RULES}
+
+
+def updated(memory):
+    return [e for e in run("agora", "init", memory=memory, voting=RULES, name="Agora")[1] if e[0] != "codex_remember"]
+
+
+def space_of():
+    from_sdk = hooks("agora")
+    return {**from_sdk, "seat_of": sys.modules["ggg_sdk"].key}
+
+
+def test_a_new_agora_gives_and_takes_the_permissions_it_changes_and_no_other(monkeypatch):
+    now = next(d for d in space_of()["DEPARTMENTS"] if d["name"] == "Economy")["permissions"]
+    same = economy()
+    before = economy(permissions=[p for p in now if p != "tax.assess"] + ["old.power"])
+    # The realm took land.assess away from Economy by a vote of its own: it stays away.
+    existing(monkeypatch, space_of(), lacking=("tax.assess", "land.assess"))
+    assert updated(same) == []
+    effects = updated(before)
+    assert [(op, a["profile"]) for op, a in effects] == [("profile_edit", "economy.treasurer"),
+                                                         ("profile_edit", "economy.tax_officer")]
+    assert set(effects[0][1]["allowed_to"]) == set(now) - {"land.assess"}
+    assert set(updated({})[0][1]["allowed_to"]) == set(now)  # older than the memory: it gets all it lacks
+
+
+def test_a_new_agora_changes_the_seats_that_the_realm_did_not(monkeypatch):
+    seats = economy()["departments"]["Economy"]["seats"]
+    fewer = {**seats, "tax_officer": {**seats["tax_officer"], "headcount": 2}}
+    before = economy(seats=fewer)
+
+    def two(rows):
+        rows[1]["headcount"] = 2
+    existing(monkeypatch, space_of(), two, {"m": 2, "n": 3})
+    assert updated(before) == [["position_edit", {"position": "economy.tax_officer", "headcount": 4}],
+                               ["department_set_policy", {"department": "Economy", "quorum": 0, "veto": [], "m": 3, "n": 5}]]
+
+    def three(rows):
+        rows[1]["headcount"] = 3
+    existing(monkeypatch, space_of(), three, {"m": 3, "n": 4})
+    assert updated(before) == []  # the realm voted three
+    gone = economy(seats={**seats, "clerk": {"headcount": 1, "salary": 1}})
+    existing(monkeypatch, space_of(), lambda rows: rows.append({**rows[0], "id": "economy.clerk", "headcount": 1, "filled": 0}),
+             {"m": 4, "n": 6})
+    assert [op for op, _ in updated(gone)] == ["position_close", "department_set_policy"]
 
 
 def test_dominion_invoices_in_its_own_currency():

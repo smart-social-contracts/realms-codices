@@ -15,11 +15,10 @@
 
 from ggg_sdk import hook, realm
 
-from .settings import BILLING, DASHBOARD, EVERY
+from .settings import BILLING, DASHBOARD, DAY, EVERY
 
 ROUND = 20  # invoices of each step in a round
 PAGES = 20  # pages of invoices a step reads in a round
-DAY = 86400
 TAXES = ["membership", "registration", "TaxDeclaration"]  # a court's fine is the court's to enforce
 DEBT = "debt"  # the reason of a suspension that ends with the payment; another one is not this codex's to end
 
