@@ -69,8 +69,9 @@ must agree then follows by these rules:
 - **More seats raise the majority** in the same vote: from 6 seats to 11, Parliament goes from 4 votes to 6. A department
   that voted a rule of its own (`department_set_policy`) keeps it.
 - **Fewer seats do not lower it.** Parliament cut to 4 seats still needs 4 votes, until `department_set_policy` is voted
-  too. Otherwise 4 of the 6 could take seats away, vote by vote, until one person decided for all.
-- **It is never one person.** With a single seat a department needs 2 votes, which it cannot get.
+  too: whoever votes to take seats away does not also make the next decisions easier.
+- **The codex never sets it to one person.** With a single seat a department needs 2 votes, which it cannot get. A
+  department can still vote it for itself: see [below](#what-the-realm-does-not-hold-yet).
 - **A department with too few people for its majority decides nothing:** the one above it does, and for Parliament that is
   the whole realm.
 
@@ -108,6 +109,9 @@ Who may do what follows what most parliamentary democracies do today.
 Agora is meant to work like this, as most parliamentary democracies do, but the realm's software has no way to say it
 today:
 
+- **No department lets one person decide.** A department votes on its own rule and on those of the departments under it,
+  and the realm does not ask the codex first. So 4 of the 6 seats of Parliament can vote that one of them is enough, for
+  Parliament or for Justice.
 - **The seats follow the number of members.** Someone has to put the change to a vote.
 - **Two thirds of Parliament decide how many judges and representatives there are.** A department decides everything by
   one rule. A proposal can ask for two thirds of the seats (`threshold`), but nobody has to. With the 6 seats Parliament
