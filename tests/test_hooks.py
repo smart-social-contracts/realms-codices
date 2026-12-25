@@ -60,8 +60,11 @@ def test_agora_init_seeds_departments_and_courts_top_down():
 
 
 def test_agora_beta_bills_members_but_not_admins_and_runs_payroll():
+    manifest = json.loads((ROOT / "codices" / "agora" / "manifest.json").read_text())
+    salaried = [d for d in manifest["seed"]["departments"]
+                if d.get("fund") and any(p.get("salary") for p in d["positions"])]
     result, effects = run("agora", "on_stage_change", {"stage": "beta"})
-    assert result == {"invoiced": 1} and ops(effects).count("payroll_run") == 8
+    assert result == {"invoiced": 1} and ops(effects).count("payroll_run") == len(salaried)
     assert run("agora", "on_stage_change", {"stage": "production"})[1] == []
 
 
@@ -73,7 +76,6 @@ def test_dominion_invoices_in_its_own_currency():
 def test_dominion_sends_no_one_to_an_extension_it_does_not_install():
     manifest = json.loads((ROOT / "codices" / "dominion" / "manifest.json").read_text())
     assert "passport_verification" not in manifest.get("dependencies", [])
-    assert "passport_verified" not in manifest["membership"]["activation_requires"]
     _, (_, (op, notice)) = run("dominion", "on_user_register", {"user": "bob"})
     asked, optional = notice["body"].split("\n\n")
     assert op == "notification_send" and "registration invoice" in asked and "Passport" not in asked
@@ -84,11 +86,17 @@ def test_syntropia_onboarding_needs_no_outside_verifier():
     """Every step a citizen is asked to take works with the realm alone; a ZK passport verifier is optional."""
     manifest = json.loads((ROOT / "codices" / "syntropia" / "manifest.json").read_text())
     assert "passport_verification" not in manifest["dependencies"]
-    asked = manifest["onboarding"]["identity_requirements"] + manifest["membership"]["activation_requires"]
-    assert not {"passport_zk", "passport_verified"} & set(asked)
+    assert not {"passport_zk", "passport_verified"} & set(manifest["onboarding"]["identity_requirements"])
     _, (_, (op, notice)) = run("syntropia", "on_user_register", {"user": "bob"})
     steps = notice["body"].split("\n\n")[1]
     assert op == "notification_send" and "Pay your deposit" in steps and "Passport" not in steps
+
+
+def test_syntropia_init_keeps_registration_by_invitation():
+    _, effects = run("syntropia", "init", status="setup")
+    assert effects[0] == ["realm_configure", {"open_registration": False, "name": "Syntropia"}]
+    _, effects = run("syntropia", "init", name="Neo City", open_registration=True)
+    assert effects[0] == ["realm_configure", {"open_registration": False}]
 
 
 def test_syntropia_deposit_identity_requests_and_quarters():

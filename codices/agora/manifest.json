@@ -1,6 +1,6 @@
 {
   "id": "agora",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "Agora",
   "description": "A migration codex for an existing public administration moving its entire IT to Realms GOS (a 1-to-1 migration). The population already exists, so onboarding is by registration code or bulk/programmatic import — no ZK passport.",
   "repository": "https://github.com/smart-social-contracts/realms-codices/tree/main/codices/agora",
@@ -45,11 +45,7 @@
   "onboarding": {
     "territory_mode": "incumbent",
     "registration": {
-      "open_registration": false,
-      "admin_requires_invite": true,
-      "member_requires_invite": true,
-      "bulk_import": true,
-      "programmatic_import": true
+      "open_registration": false
     },
     "identity_requirements": []
   },
@@ -63,39 +59,31 @@
       "min": 1
     },
     {
-      "path": "lifecycle.beta_proving_days",
-      "label": "Beta proving period (days)",
-      "description": "Days the realm must spend in beta before going live. Fractions allowed.",
-      "type": "number",
-      "default": 30,
-      "min": 0
-    },
-    {
       "path": "governance.voting_window_days",
       "label": "Voting window (days)",
-      "description": "How long proposals stay open for voting. Fractions allowed (0.0007 ≈ 1 minute).",
+      "description": "How long a proposal stays open for voting. At least a day, so that members see a proposal before it is decided.",
       "type": "number",
       "default": 7,
-      "min": 0.0001
+      "min": 1
     },
     {
       "path": "governance.quorum_percent",
       "label": "Quorum (%)",
-      "description": "Minimum participation for realm-wide proposals to pass.",
+      "description": "Share of the members who must vote for a realm-wide proposal to count. At most half: with more, members who stay away can block every decision, its own change included.",
       "type": "integer",
       "default": 20,
       "min": 0,
-      "max": 100,
+      "max": 50,
       "advanced": true
     },
     {
       "path": "governance.approval_threshold",
       "label": "Approval threshold",
-      "description": "Fraction of decisive votes that must be yes.",
+      "description": "Share of the yes and no votes that the yes votes must exceed: 0.5 is more yes than no. At most 0.9: near unanimity lets one member block every change, its own change included.",
       "type": "number",
       "default": 0.5,
-      "min": 0,
-      "max": 1,
+      "min": 0.5,
+      "max": 0.9,
       "advanced": true
     },
     {
@@ -113,81 +101,31 @@
       "default": 1.0,
       "min": 0,
       "advanced": true
-    },
-    {
-      "path": "billing.cycle_days",
-      "label": "Billing cycle (days)",
-      "type": "number",
-      "default": 30,
-      "min": 0.0001,
-      "advanced": true
     }
   ],
   "lifecycle": {
-    "population_target": 100000,
-    "beta_proving_days": 30,
-    "transitions": {
-      "alpha_to_beta": {
-        "mode": "checklist"
-      },
-      "beta_to_production": {
-        "mode": "admin_approval"
-      }
-    }
+    "population_target": 100000
   },
   "fees": {
     "registration": 1.0,
-    "monthly_membership": 1.0,
-    "proposal_submission": 0.1
+    "monthly_membership": 1.0
   },
   "governance": {
     "voting_window_days": 7,
     "quorum_percent": 20,
-    "approval_threshold": 0.5,
-    "proposal_types": [
-      "codex_change",
-      "treasury_spend",
-      "welfare_policy",
-      "procurement",
-      "elect_enforcer",
-      "remove_enforcer",
-      "defense_mission",
-      "defense_policy"
-    ]
-  },
-  "welfare": {
-    "percent_of_budget": 30,
-    "eligibility_months": 1,
-    "distribution_interval_days": 30
-  },
-  "billing": {
-    "cycle_days": 30,
-    "grace_period_days": 7,
-    "suspension_after_days": 30
+    "approval_threshold": 0.5
   },
   "membership": {
-    "activation_requires": [
-      "registered"
-    ],
     "invoice_validity_days": 30
   },
   "dashboard": {
     "public": {
-      "profile": "incumbent_migration",
       "sections": [
-        "hero",
         "migration_progress",
-        "departments",
-        "lifecycle",
-        "kpi_strip",
-        "zones_map"
+        "departments"
       ],
-      "hero": {
-        "show_join_cta": false
-      },
       "migration_progress": {
-        "label": "Population migrated",
-        "target_field": "lifecycle.population_target"
+        "label": "Population migrated"
       }
     }
   },
@@ -195,8 +133,12 @@
     "departments": [
       {
         "name": "Congress",
-        "description": "Supreme legislative authority. Receives root from the creator at the Beta transition and holds all realm permissions from then on; decides the move to Live by vote.",
+        "description": "Members' representatives: they put the realm's laws, voting rules and configuration to the vote of the whole realm, and propose the officers of its departments.",
         "fund": "DEPT-CONGRESS",
+        "policy": {
+          "m": 4,
+          "n": 6
+        },
         "permissions": [
           "governance.update",
           "proposal.create",
@@ -223,11 +165,14 @@
         "name": "Civil Registry",
         "description": "Population register, identity records, and migration of existing citizens into the realm.",
         "fund": "DEPT-CIVREG",
+        "policy": {
+          "m": 2,
+          "n": 7
+        },
         "permissions": [
           "user.add",
           "user.view",
-          "user.edit",
-          "invite.manage"
+          "user.edit"
         ],
         "positions": [
           {
@@ -246,6 +191,10 @@
         "name": "Justice",
         "description": "Courts, dispute resolution, and enforcement oversight.",
         "fund": "DEPT-JUST",
+        "policy": {
+          "m": 2,
+          "n": 5
+        },
         "permissions": [
           "dispute.view_all",
           "dispute.assign",
@@ -269,6 +218,10 @@
         "name": "Defense",
         "description": "Civil protection, emergency response, and public security.",
         "fund": "DEPT-DEF",
+        "policy": {
+          "m": 2,
+          "n": 5
+        },
         "permissions": [
           "enforcement.record",
           "enforcement.escalate"
@@ -290,6 +243,10 @@
         "name": "Social Security",
         "description": "Welfare benefits, pensions, social support, and redistribution programs.",
         "fund": "DEPT-SOC",
+        "policy": {
+          "m": 2,
+          "n": 8
+        },
         "permissions": [
           "treasury.view",
           "transfer.create"
@@ -311,6 +268,10 @@
         "name": "Infrastructure",
         "description": "Land zones, public works, and the geographic organization of quarters.",
         "fund": "DEPT-INFRA",
+        "policy": {
+          "m": 2,
+          "n": 10
+        },
         "permissions": [
           "nft.mint",
           "tender.manage"
@@ -339,7 +300,7 @@
         "fund": "DEPT-ECON",
         "policy": {
           "m": 2,
-          "n": 3
+          "n": 5
         },
         "permissions": [
           "treasury.view",
@@ -363,21 +324,12 @@
       },
       {
         "name": "Administration",
-        "description": "Realm operations, role management, and lifecycle administration.",
-        "fund": "DEPT-ADMIN",
-        "permissions": [
-          "role.assign",
-          "role.revoke",
-          "realm.configure",
-          "extension.install"
-        ],
-        "positions": [
-          {
-            "title": "admin",
-            "headcount": 2,
-            "salary": 4000
-          }
-        ]
+        "policy": {
+          "m": 2,
+          "n": 2,
+          "threshold_of": "cast",
+          "quorum": 20000000
+        }
       }
     ],
     "justice": {

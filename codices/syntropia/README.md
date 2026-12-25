@@ -13,24 +13,59 @@ A **ZK passport** (one person = one citizenship) is optional: a realm that wants
 Syntropia realm sent its citizens to a single outside service as their first step; when that service's domain stopped
 resolving (November 2026) the step became a dead end for everyone.
 
-**What the realm enforces.** The realm makes a citizen an active member when they join; it does not hold membership
-back until these steps are done. `onboarding.identity_requirements` and `membership.activation_requires` in
-`manifest.json` describe what the city asks of its citizens, and nothing in the realm reads them as a gate. Earlier
-versions listed `passport_zk` and `passport_verified` there, which suggested a passport gate that never existed.
+**What the realm enforces.** Citizens join by invitation: `init` keeps registration closed, and an admin hands out
+invitation links or codes (*Role Manager* → *Invitations* → *Generate Invitation*, or `invite_create`). The realm makes a citizen an
+active member when they join, and an active member votes on every realm-wide proposal from the next one that opens; it
+does not hold membership or the vote back until the deposit is paid and the Know-Your-Citizen data is in.
+`onboarding.identity_requirements` in `manifest.json` describes what the city asks of its citizens; nothing in the
+realm reads it as a gate. Earlier versions listed `passport_zk` and `passport_verified` there, which suggested a
+passport gate that never existed, and opened registration to anyone (until 1.2.0).
 
-The public dashboard shows a **go-live countdown**, a **live citizen counter**, and progress toward **critical mass**. **Before the production phase, member voting is not executable — only admins (the founders) can make fundamental changes.**
+The codex describes a **go-live countdown**, a **live citizen counter** and progress toward **critical mass** for the
+public dashboard, which does not show them yet (see *Settings*).
+**Member voting is open from the launch**, in every phase.
 
 ## Hooks (`backend/hooks.py`)
 
 | Hook | What it does |
 |------|--------------|
-| `init` | Enforces open registration, names the realm if unnamed, seeds departments, positions and courts |
+| `init` | Keeps registration by invitation, names the realm if unnamed, seeds departments, positions and courts |
 | `on_user_register` | Deposit invoice (a house in a zone) and the three steps to citizenship |
 | `on_stage_change` | Entering beta: membership invoices, payroll, and a request to every citizen to submit their real identity |
 | `assign_quarter` | Home quarter of a joiner: the preferred one if it has room, else the least populated |
 
 Identity submission and review are realm operations (`identity_submit`, `identity_review`); invoice
-accounting is done by the realm's treasury.
+accounting is done by the realm's treasury. `on_stage_change` acts at `beta`, which no operation of the realm reaches
+yet: only the launch changes the stage, to `alpha`.
+
+## Who decides
+
+- **The whole realm.** Administration, the root department, decides by a vote of all citizens under the realm's
+  voting rules: payments from the General fund, the voting rules, the realm's configuration, codex and extension
+  installs, roles and profiles, members added by the realm, and the seats of a department with too few officers to
+  decide. In setup the founder decides these alone; from the launch each is a proposal.
+- **Each department** decides by more than one of its seats, as `seed.departments[].policy` in `manifest.json`
+  declares: payments from its fund, payroll, its tenders, who sits in it and its own policy. An officer alone files a
+  proposal there and changes nothing until enough of the department agree. While a department has fewer officers than
+  its policy needs, the realm votes on its seats, and a realm-wide proposal (`proposal_create` with no department) can
+  carry anything else it decides.
+- **One officer** does the everyday work, which the realm does not put to a vote: identity reviews, cases and
+  verdicts, enforcement records, tax assessments, invoices, a citizen's details.
+- **A small city.** With one citizen, that citizen's yes decides at once. With a few, a proposal passes when all have
+  voted, or at the end of its window with the quorum met and more yes than no.
+
+## Settings
+
+- The realm applies `governance` when the codex is installed in setup: `voting_window_days`, `quorum_percent` and
+  `approval_threshold` become the realm's voting rules, which the founder may still change before the launch. It also
+  applies the departments, policies, seats and courts of `seed`.
+- The hooks read `onboarding.registration.open_registration`, `fees`, `lifecycle.deposit_amount` and `deposit_label`,
+  `membership.invoice_validity_days` and `quarter.max_population`.
+- `dashboard.public`, `lifecycle.critical_mass` and `go_live_target` are meant for the public dashboard, which does
+  not show them yet: it asks the realm_settings extension for them, whose backend the realm does not install. Nothing
+  moves the city to beta at critical mass, nor live at that date.
+- `parameters` lists what a founder is meant to tune, with the ranges this codex advises. No setup wizard reads it
+  yet, and the realm accepts any value `governance_update` accepts.
 
 ## Territory mode
 

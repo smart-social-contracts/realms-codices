@@ -1,6 +1,6 @@
 {
   "id": "dominion",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "name": "Dominion",
   "description": "A direct democracy with taxation. Citizens propose and vote on decisions collectively.",
   "repository": "https://github.com/smart-social-contracts/realms-codices/tree/main/codices/dominion",
@@ -22,28 +22,27 @@
     "decimals": 8
   },
   "fees": {
-    "registration": 1.0,
-    "monthly_membership": 0.5,
-    "proposal_submission": 0.1
+    "registration": 1.0
   },
   "governance": {
     "voting_window_days": 7,
     "quorum_percent": 20,
-    "approval_threshold": 0.5,
-    "proposal_types": [
-      "codex_change",
-      "treasury_spend"
-    ]
-  },
-  "billing": {
-    "cycle_days": 30,
-    "grace_period_days": 7,
-    "suspension_after_days": 30
+    "approval_threshold": 0.5
   },
   "membership": {
-    "activation_requires": [
-      "invoice_paid"
-    ],
     "invoice_validity_days": 30
+  },
+  "seed": {
+    "departments": [
+      {
+        "name": "Administration",
+        "policy": {
+          "m": 2,
+          "n": 2,
+          "threshold_of": "cast",
+          "quorum": 20000000
+        }
+      }
+    ]
   }
 }
