@@ -14,7 +14,9 @@ class Organization(above("organization")):
             "fund_create", "profile_create", "profile_edit", "position_create", "position_edit", "position_close",
             "court_create", "codex_remember", "codex_facts", "department_get"]
 
-    # A vote of the whole realm: at least a week, a fifth of the members, more than half of the votes cast.
+    # A vote of the whole realm passes with more yes than no votes (Switzerland, Federal Constitution Art. 142(1)). Not
+    # taken from a country: that it lasts a week, and that a fifth of the members must vote (Italy asks for half of them
+    # in a vote to repeal a law, Costituzione Art. 75; Switzerland for none).
     voting_days = 7
     voting_quorum = pct("20")
     voting_threshold = pct("50")
@@ -31,10 +33,11 @@ class Organization(above("organization")):
     # In both, the head of government then picks the ministers (GG Art. 64, CE Art. 100). Here Parliament fills the seats
     # until the Government has enough ministers to vote on the rest itself. It has a say in who the judges are:
     # - Spain: the two chambers propose eight of the twelve constitutional judges (CE Art. 159).
-    # - Germany: the two chambers elect the judges of the Constitutional Court (GG Art. 93).
+    # - Germany: the two chambers elect the judges of the Constitutional Court (GG Art. 93(2)).
     # - United States: the President's judges need the Senate's consent (Constitution, Art. II, section 2).
-    # It decides when the realm goes from one stage to the next and what a late taxpayer owes: taxes and their surcharges
-    # are set by law (CE Art. 133, GG Art. 105). `codex.install` is for the files the chapter `amendment` leaves to it.
+    # It decides what a late taxpayer owes: taxes and their surcharges are set by law (CE Art. 133, GG Art. 105). It also
+    # decides when the realm goes from one stage to the next, which is not taken from a country, as none has such stages.
+    # `codex.install` is for the files the chapter `amendment` leaves to it.
     #
     # The Government. Applications, licences and identity checks are the work of the civil administration, which the
     # Government directs (CE Art. 97). `invite.manage` is left out on purpose: one minister could then add any number of
@@ -45,9 +48,9 @@ class Organization(above("organization")):
     # valued for its taxes by a state office (Spain, the Catastro: Real Decreto Legislativo 1/2004, Art. 4).
     #
     # Justice. Judges are independent and bound only by the law (GG Art. 97, CE Art. 117). Suspending or banning a member
-    # (`user.update_status`) stays with a vote of all members: elsewhere it takes a final judgment (Spain, Ley Orgánica
-    # 5/1985, Art. 3). That all its seats must agree is not taken from a country: with a seat free the judges cannot pass
-    # a vote, so Parliament fills it.
+    # (`user.update_status`) takes a vote of all members, except that a rule suspends who does not pay their taxes until they
+    # do (`debts`): elsewhere it takes a final judgment (Spain, Ley Orgánica 5/1985, Art. 3). That all its seats must agree
+    # is not taken from a country: with a seat free the judges cannot pass a vote, so Parliament fills it.
     departments = [
         {"name": "Parliament", "parent": None, "unanimous": False, "fund": "DEPT-PARLIAMENT",
          "description": "The members' representatives: they propose the realm's laws and taxes, decide on the budget, and "
@@ -104,12 +107,14 @@ class Organization(above("organization")):
         if Realm.get("1").open_registration != self.open_registration:
             self.ggg.realm_configure(open_registration=self.open_registration)
         self._voting_rules(facts.voting, left.get("voting") or {"voting_window": 7 * 86400})
-        new_courts = Department.get("Justice") is None
+        new_courts, majorities, kept = Department.get("Justice") is None, {}, facts.memory.majorities or {}
         for d in self.departments:
             if Department.get(d["name"]) is None:
-                self._create(d)
+                majorities[d["name"]] = self._create(d)
             else:
-                self._update(d, (left.get("departments") or {}).get(d["name"]))
+                before = (left.get("departments") or {}).get(d["name"])
+                majorities[d["name"]] = self._update(d, before, kept.get(d["name"]))
+        self.ggg.codex_remember(part="majorities", memory=majorities)
         if new_courts:
             made = {}
             for court in self.courts:
@@ -135,7 +140,8 @@ class Organization(above("organization")):
 
     def compute_member_realm_report(self, realm, vote, action):
         """Who decides this realm's word in a vote of a realm it is a member of: the Government. In the EU's Council each
-        country is represented by a minister who may commit its government (TEU Art. 16(2))."""
+        country is represented by a minister who may commit its government (TEU Art. 16(2)). A change of the treaties
+        also takes each country's ratification (TEU Art. 48(4)): not here, a realm has no such vote apart."""
         return "Government"
 
     def on_position_create(self, event):
@@ -144,31 +150,50 @@ class Organization(above("organization")):
     def on_position_edit(self, event):
         self._seats_changed(event.args["position"])
 
-    def on_position_close(self, event):
-        self._seats_changed(event.args["position"])
-
     def _seats_changed(self, position):
-        """A department with more or fewer seats needs more or fewer votes: a majority is of all the seats there are. In
-        Spain and Germany too it moves with the size of the chamber (CE Art. 99, GG Art. 121). A department that voted a
-        rule of its own keeps it."""
+        """More seats need more votes: a majority is of all the seats there are, and in Spain and Germany too it moves with
+        the size of the chamber (CE Art. 99, GG Art. 121). Fewer seats do not lower it, or a few people could take seats
+        away until they decide alone: that takes a vote of its own (`department_set_policy`). Until then a department with
+        too few people decides nothing, and the one above it does. This is not taken from a country."""
         name = Position.get(position).department
+        memory = self.realm_read("codex_facts").memory.majorities or {}
+        kept = {department: memory[department] for department in memory}
         for d in self.departments:
-            if d["name"] == name:
-                self._set_majority(d, self._count(self._open_seats(name)))
+            if d["name"] == name and kept.get(name):
+                seats = self._count(self._open_seats(name))
+                if seats > kept[name][1] and self._ours(d, seats, kept[name]):
+                    kept[name] = self._set_majority(d, seats)
+                    self.ggg.codex_remember(part="majorities", memory=kept)
+
+    def _ours(self, d, seats, kept):
+        """Whether the department decides by the majority this chapter set last (``kept``), or, where it has set none, by that
+        of its ``seats`` or by one person because nobody said otherwise. One that voted a rule of its own keeps it."""
+        rule = Department.get(d["name"]).policy or {}
+        if rule.get("threshold_of") == "cast":
+            return False
+        now = self._rule(d)
+        if kept:
+            return now == list(kept)
+        return now == self._majority(d, seats) or (now == [1, 1] and not rule.get("quorum") and not rule.get("veto"))
+
+    def _rule(self, d):
+        rule = Department.get(d["name"]).policy or {}
+        return [rule.get("m") or 1, rule.get("n") or 1]
 
     def _set_majority(self, d, seats):
-        rule = Department.get(d["name"]).policy or {}
-        now = (rule.get("m"), rule.get("n"))
-        ours = rule.get("n") and now[0] == self._majority(d, now[1]) and rule.get("threshold_of") != "cast"
-        if ours and seats > 0 and seats != now[1]:
-            self.ggg.department_set_policy(department=d["name"], m=self._majority(d, seats), n=seats,
-                                           quorum=rule.get("quorum") or 0, veto=rule.get("veto") or [])
+        rule, majority = Department.get(d["name"]).policy or {}, self._majority(d, seats)
+        self.ggg.department_set_policy(department=d["name"], m=majority[0], n=majority[1],
+                                       quorum=rule.get("quorum") or 0, veto=rule.get("veto") or [])
+        return majority
 
     def _majority(self, d, seats):
-        """More than half of the seats, or all of them where the department says so. Parliament's is stricter than for an
-        ordinary law in Spain, where half of the members present is the bar (CE Art. 79), or in Germany, where it is half
-        of the votes cast (GG Art. 42)."""
-        return seats if d["unanimous"] else seats // 2 + 1
+        """How many must agree, of how many: more than half of the seats, or all of them where the department says so.
+        Parliament's is stricter than for an ordinary law in Spain, where half of the members present is the bar (CE Art.
+        79), or in Germany, where it is half of the votes cast (GG Art. 42). Never one person, which is not taken from a
+        country: a realm takes 1 of 1 for no vote at all, so a department of a single seat has to get two votes, which it
+        cannot, and the one above it decides."""
+        n = max(seats, 2)
+        return [n if d["unanimous"] else n // 2 + 1, n]
 
     def _open_seats(self, department):
         """The department's positions that are not closed, by id."""
@@ -179,15 +204,17 @@ class Organization(above("organization")):
         return sum([int(p["headcount"]) for p in positions.values()])
 
     def _create(self, d):
-        """The department, its fund, and each seat with a profile of the same name that carries the permissions."""
-        name, n = d["name"], sum([s["headcount"] for s in d["seats"]])
+        """The department, its fund, and each seat with a profile of the same name that carries the permissions. Returns its
+        majority."""
+        name, majority = d["name"], self._majority(d, sum([s["headcount"] for s in d["seats"]]))
         self.ggg.department_create(department=name, description=d["description"])
-        self.ggg.department_set_policy(department=name, m=self._majority(d, n), n=n)
+        self.ggg.department_set_policy(department=name, m=majority[0], n=majority[1])
         self.ggg.fund_create(fund=d["fund"], name=name, department=name)
         for seat in d["seats"]:
             self._open(d, seat)
         if d["parent"]:
             self.ggg.department_edit(department=name, parent=d["parent"])
+        return majority
 
     def _open(self, d, seat):
         key = self._key(d, seat["title"])
@@ -195,12 +222,13 @@ class Organization(above("organization")):
         self.ggg.position_create(department=d["name"], position=key, title=seat["title"], profile=key,
                                  headcount=seat["headcount"], salary=self._units(seat["salary"]))
 
-    def _update(self, d, left):
+    def _update(self, d, left, kept):
         """What this version changes in a department, compared with what the last one ``left`` (None when it left none: a
-        department the realm made itself, which gets the permissions it lacks and nothing else)."""
+        department the realm made itself, which gets the permissions it lacks, and a majority where one person decided) and
+        the majority it ``kept``. Returns the majority to keep."""
         there = self._open_seats(d["name"])
-        seats = self._count(there)
-        was = left or {"permissions": [], "seats": {}}
+        before = seats = self._count(there)
+        was = left or {"permissions": [], "seats": {}, "unanimous": d["unanimous"]}
         given = [p for p in d["permissions"] if p not in was["permissions"]]
         taken = [p for p in was["permissions"] if p not in d["permissions"]]
         for seat in d["seats"]:
@@ -223,16 +251,26 @@ class Organization(above("organization")):
             if salary != then["salary"] and int(now["salary"]) == then["salary"]:
                 change["salary"] = salary
             if seat["headcount"] != then["headcount"] and int(now["headcount"]) == then["headcount"]:
-                if seat["headcount"] > int(now["headcount"]):  # nobody loses an office by it: a vote lowers it when a seat is free
+                if seat["headcount"] >= now["filled"]:  # nobody loses an office by it: a vote takes the seat away later
                     change["headcount"] = seat["headcount"]
-                    seats += seat["headcount"] - int(now["headcount"])
+                    seats += seat["headcount"] - then["headcount"]
             if change:
                 self.ggg.position_edit(position=key, **change)
-        self._set_majority(d, seats)
+        for title in was["seats"]:
+            now = there.get(self._key(d, title))
+            if title not in [s["title"] for s in d["seats"]] and now is not None and not now["filled"]:
+                self.ggg.position_close(position=now["id"])
+                seats -= int(now["headcount"])
+        if not self._ours(d, before, kept):
+            return list(kept) if kept else None
+        # The whole realm voted this version, so its seats may lower the majority too.
+        if seats != before or d["unanimous"] != was["unanimous"] or self._rule(d) == [1, 1]:
+            return self._set_majority(d, seats)
+        return self._rule(d)
 
     def _definition(self, d):
         """What this version says of a department, as it is remembered."""
-        return {"permissions": d["permissions"],
+        return {"permissions": d["permissions"], "unanimous": d["unanimous"],
                 "seats": {s["title"]: {"headcount": s["headcount"], "salary": self._units(s["salary"])} for s in d["seats"]}}
 
     def _rules(self):

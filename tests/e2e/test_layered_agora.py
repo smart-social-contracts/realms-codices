@@ -168,7 +168,7 @@ def test_who_does_not_pay_loses_the_vote_until_they_pay(spain):
             if i["status"] in ("pending", "overdue"):
                 spain.ledger.mint(spain.realm.cid, int(i["amount"]), bytes.fromhex(i["pay_to"]["subaccount"]))
                 spain.realm.ok("invoice_check", "founder", invoice=i["id"])
-    spain.hours(2)
+    spain.net.wait(1)  # the rights come back with the payment, not with the next run
     assert spain.realm.shell(member).strip() == "active"
 
 

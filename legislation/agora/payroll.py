@@ -1,7 +1,8 @@
 """Agora: the salaries, paid once a month, a batch at a time."""
 
 # Everyone is paid at least once a month (Spain, Estatuto de los Trabajadores Art. 29.1). The month is the calendar's, in
-# the realm's time zone, and its salaries are paid from its first day.
+# the realm's time zone, and its salaries are paid from its first day, in advance, as Germany pays its officials and judges
+# (Bundesbesoldungsgesetz § 3(4)).
 #
 # A department pays those it has money for and the others as soon as it has more, what is owed of an earlier month
 # first. A salary can be claimed for a year (Spain, Estatuto de los Trabajadores Art. 59), so after a year the realm stops
@@ -19,7 +20,7 @@ from realms.legislation import above
 
 
 class Payroll(above("payroll")):
-    uses = ["finances", "organization"]
+    uses = ["finances", "organization", "debts"]
     acts = ["payroll_run", "codex_facts"]
     schedules = {"pay": 3600}
 
@@ -36,7 +37,8 @@ class Payroll(above("payroll")):
             for d in self.legislation.organization.departments:
                 if Department.get(d["name"]) is not None:  # a quarter has none
                     self.ggg.payroll_run(department=d["name"], period=month, limit=self.batch, since=since, until=until,
-                                         withhold=self.legislation.finances.withhold)
+                                         withhold=self.legislation.finances.withhold,
+                                         kinds=list(self.legislation.debts.kinds))
 
     def _owed(self, start, today):
         """``(month, since, until)`` of each month from the date ``start`` to ``today``, the oldest first. The first one

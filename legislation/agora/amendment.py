@@ -13,8 +13,9 @@ class Amendment(above("amendment")):
     # By chapter: this realm's own by name, one from above by its full name, such as eu/data_protection.
     update_rules = {"finances": "by_parliament", "*/*": "from_above", "*": "by_everyone"}
 
-    # What Parliament may set, and between which values. Parliament cannot take a member's whole salary, nor give them a
-    # day to pay. Not taken from a country, but for the salary (Spain, Ley de Enjuiciamiento Civil Art. 607).
+    # What Parliament may set, and between which values. Spain has the surcharge's limit (Ley General Tributaria Art. 28.4)
+    # and the salary's (Ley de Enjuiciamiento Civil Art. 607). The others are not taken from a country: at least 15 days to
+    # pay (Spain gives 20 or more, Ley General Tributaria Art. 62.2), and at most ten years until a member is suspended.
     limits = {"days_to_pay": [15, 365], "surcharge": [0, pct("20")], "suspend_after_days": [0, 3650],
               "withhold": [0, pct("30")]}
     own = ["organization", "membership", "payroll", "debts", "finances", "amendment"]
@@ -23,7 +24,8 @@ class Amendment(above("amendment")):
         return True if change.whole_realm else self.deny("this chapter takes a vote of the whole realm")
 
     def by_parliament(self, change):
-        """Numbers within their limits, and nothing else: no rule hides among them."""
+        """All its numbers, each within its limits, and nothing else: no rule hides among them, and none is taken away, which
+        would stop what reads it."""
         if change.whole_realm:
             return True
         if change.department != "Parliament":
@@ -37,12 +39,16 @@ class Amendment(above("amendment")):
                     return self.deny(member["name"] + " is not one of the numbers Parliament sets")
                 if not limits[0] <= member["value"] <= limits[1]:
                     return self.deny(member["name"] + " is outside its limits")
+            missing = [name for name in self.limits if name not in [m["name"] for m in file["members"]]]
+            if missing:
+                return self.deny("the chapter needs " + ", ".join(missing))
         return True
 
     def from_above(self, change):
-        """Parliament brings in the legislation of the realms above, as it transposes EU law in Spain and Germany (CE
-        Art. 93, GG Art. 23). One that writes on a chapter of this realm's own takes the whole realm: the chapter could
-        no longer act by itself."""
+        """Parliament brings in the legislation of the realms above, as each country's own passes the laws that an EU directive
+        asks for (TFEU Art. 288). An EU regulation applies with no such law: not here, where nothing from above applies
+        until this realm takes it. One that writes on a chapter of this realm's own takes the whole realm: the chapter
+        could no longer act by itself."""
         if change.whole_realm:
             return True
         if change.department != "Parliament":

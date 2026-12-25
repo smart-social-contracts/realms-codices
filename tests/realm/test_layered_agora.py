@@ -5,10 +5,10 @@ import pathlib
 import fake_chain
 import pytest
 import world
-from api import federation, member_realms, orgs, setup
+from api import codex, federation, member_realms, orgs, setup
 from core import localtime
-from ggg import (Calendar, Court, Department, Fund, Invoice, InstallJob, LayeredCodex, Member, Membership, MembershipVote,
-                 Position, Proposal, Realm, Token, UserProfile)
+from ggg import (Calendar, CodexMemory, Court, Department, Fund, Invoice, InstallJob, Member, Membership, MembershipVote,
+                 Position, Proposal, Realm, Token, User, UserProfile)
 from kit import call, denied, fire_timers, later, ok, rows
 from test_treasury import balance_reply, ledger_ok, payouts
 from test_installs import active_id, change_list, run_job
@@ -34,6 +34,10 @@ def edited(chapter, old, new):
     text = AGORA[f"spain/{chapter}"].decode()
     assert old in text
     return {f"spain/{chapter}": text.replace(old, new).encode()}
+
+
+def majority(department):
+    return Department[department].policy["m"], Department[department].policy["n"]
 
 
 def seat(position, *users):
@@ -147,13 +151,39 @@ def test_who_joins_a_realm_that_bills_pays_the_registration_and_no_fee_that_mont
     assert [i.reason for i in bills("newcomer")] == ["registration"]
 
 
+def test_who_joined_before_the_realm_bills_pays_the_fee_of_that_month(realm):
+    ok("invite_create", "ctl", profile="member", code="CODE-1")
+    ok("realm_join", "newcomer", code="CODE-1")
+    stage("beta")
+    tick()
+    tick()
+    assert [i.reason for i in bills("newcomer")] == ["membership"]
+
+
+def test_a_member_who_goes_while_the_fee_is_billed_costs_nobody_theirs(realm):
+    assert installs(edited("membership", "batch = 100", "batch = 3"), MEMBERS) == ""
+    stage("beta")
+    tick()
+    billed = [i.payer[len("User:"):] for i in rows(Invoice) if i.reason == "membership"]
+    for name in (billed[-1], MEMBERS[-2]):
+        Member[name].delete()
+        User[name].delete()
+    for _ in range(4):
+        tick()
+    assert all(len(bills(m.id, "membership")) == 1 for m in rows(Member) if m.id != "ctl")
+
+
 # ---- debts
 
 
-def owe(user, days):
-    """``user`` owes a membership fee since ``days`` days."""
-    return Invoice(id=f"INV-{user}-{days}", payer="User:" + user, amount=100 * UNIT, symbol="REALM", status="overdue",
-                   reason="membership", due_at=fake_chain.now() - days * DAY)
+def owe(user, days, status="overdue", reason="membership", **facts):
+    """``user`` owes an invoice since ``days`` days."""
+    return Invoice(id=f"INV-{user}-{days}", payer="User:" + user, amount=100 * UNIT, symbol="REALM", status=status, reason=reason,
+                   due_at=fake_chain.now() - days * DAY, facts=facts)
+
+
+def surcharges():
+    return [i for i in rows(Invoice) if i.reason.startswith("surcharge")]
 
 
 def test_a_late_payment_takes_one_surcharge_then_the_vote_until_it_is_paid(realm):
@@ -161,12 +191,13 @@ def test_a_late_payment_takes_one_surcharge_then_the_vote_until_it_is_paid(realm
     seated()
     i = owe("erin", 1)
     tick()
-    extra = [b for b in rows(Invoice) if b.reason.startswith("surcharge")]
-    assert [b.amount for b in extra] == [5 * UNIT] and Member["erin"].status == "active"
+    assert [b.amount for b in surcharges()] == [5 * UNIT] and Member["erin"].status == "active"
     i.due_at -= 30 * DAY
     tick()
+    assert Member["erin"].status == "active"  # the realm asks the ledger first
+    tick()
     assert (Member["erin"].status, Member["erin"].status_reason) == ("suspended", "debt")
-    assert len([b for b in rows(Invoice) if b.reason.startswith("surcharge")]) == 1
+    assert len(surcharges()) == 1
     p = voted("appoint", MEMBERS[:5], user="erin", position="economy.tax_officer")
     assert "long overdue" in str(p.result)
     i.status = "paid"
@@ -175,6 +206,65 @@ def test_a_late_payment_takes_one_surcharge_then_the_vote_until_it_is_paid(realm
     Member["frank"].status, Member["frank"].status_reason = "suspended", "a court's order"
     tick()
     assert Member["frank"].status == "suspended"
+
+
+def test_a_surcharge_left_unpaid_suspends_too_and_a_courts_fine_does_not(realm):
+    stage("beta")
+    owe("erin", 40, reason="surcharge:INV-1")
+    owe("frank", 40, reason="Penalty:PEN-1")
+    tick()
+    tick()
+    assert (Member["erin"].status, Member["frank"].status) == ("suspended", "active")
+
+
+def test_who_has_paid_on_the_ledger_is_not_suspended(realm):
+    """The realm learns of a payment when it asks."""
+    stage("beta")
+    i = owe("erin", 40, surcharge="INV-0")
+    balance_reply(100 * UNIT + 10)
+    tick()
+    tick()
+    assert Invoice[i.id].status == "paid" and Member["erin"].status == "active"
+
+
+def test_nobody_is_suspended_while_the_ledger_does_not_answer(realm):
+    stage("beta")
+    owe("erin", 40, surcharge="INV-0")
+    fake_chain.state["replies"][("realm-ledger", "icrc1_balance_of")] = Exception("the ledger is stopped")
+    for _ in range(3):
+        later(3600)
+        fire_timers()
+    assert "did not answer" in str(failures()) and Member["erin"].status == "active"
+    balance_reply(0)
+    tick()
+    tick()
+    assert Member["erin"].status == "suspended"
+
+
+@pytest.mark.parametrize("op, who", [("invoice_refresh", "ctl"), ("invoice_check", "erin")])
+def test_the_rights_come_back_at_once_when_someone_has_the_payment_looked_for(realm, op, who):
+    stage("beta")
+    i = owe("erin", 40, surcharge="INV-0")
+    owe("erin", -30, status="pending")  # not late yet
+    tick()
+    tick()
+    assert Member["erin"].status == "suspended"
+    balance_reply(100 * UNIT + 10)
+    ok(op, who, invoice=i.id)
+    assert Invoice[i.id].status == "paid" and Member["erin"].status == "active" and failures() == {}
+
+
+def test_old_debts_that_nobody_pays_do_not_hide_the_new_ones(realm):
+    chapter = edited("debts", "batch = 10 ", "batch = 2 ")["spain/debts"].replace(b"pages = 10 ", b"pages = 2 ")
+    assert installs({"spain/debts": chapter}, MEMBERS) == ""
+    stage("beta")
+    Member["frank"].status, Member["frank"].status_reason = "suspended", "debt"
+    for n in range(30):
+        owe("frank", 90 + n, surcharge="INV-0")
+    fee = owe("erin", 40)
+    for _ in range(20):
+        tick()
+    assert [b.reason for b in surcharges()] == ["surcharge:" + fee.id] and Member["erin"].status == "suspended"
 
 
 # ---- salaries
@@ -191,21 +281,42 @@ def test_salaries_are_asked_for_each_month_owed(realm):
     assert len(payouts()) == 4 and failures() == {}  # each once this month
     later(31 * DAY)
     tick()
-    assert len(payouts()) == 8
+    # Each once more, and a part of it goes to their own fee of last month, which is late by now.
+    to_them = [p for p in payouts() if any(f'"{name}"; subaccount = null' in p[2] for name in PARLIAMENT)]
+    assert (len(to_them), len(payouts())) == (8, 12)
 
 
 # ---- majorities
 
 
-def test_a_majority_follows_the_seats_and_a_rule_of_its_own_stays(realm):
+def test_more_seats_raise_a_majority_and_a_rule_of_its_own_stays(realm):
+    voted("position_edit", MEMBERS, position="parliament.representative", headcount=8)
+    assert majority("Parliament") == (5, 9)
+    voted("position_create", MEMBERS, department="Parliament", position="parliament.whip", title="whip", profile="member", headcount=2)
+    assert majority("Parliament") == (6, 11)
+    voted("department_set_policy", MEMBERS, department="Economy", m=6, n=10)
+    voted("position_edit", MEMBERS, position="economy.tax_officer", salary=UNIT)
+    voted("position_edit", MEMBERS, position="economy.tax_officer", headcount=14)
+    assert majority("Economy") == (6, 10)
+    assert installs({"spain/organization": AGORA["spain/organization"] + b"\n"}, MEMBERS) == ""
+    assert (majority("Parliament"), majority("Economy")) == ((6, 11), (6, 10)) and failures() == {}
+
+
+def test_fewer_seats_lower_no_majority(realm):
+    """Else a few people could take seats away until they decide alone."""
     seated()
-    p = voted("position_edit", MEMBERS[:5], position="parliament.representative", headcount=8)
-    if p.status != "executed":
-        raise AssertionError(p.result)
-    assert (Department["Parliament"].policy["m"], Department["Parliament"].policy["n"]) == (5, 9)
-    Department["Economy"].policy = {"m": 2, "n": 5}
-    voted("position_edit", MEMBERS[:5], position="economy.tax_officer", headcount=9)
-    assert Department["Economy"].policy["n"] == 5
+    voted("position_edit", MEMBERS, position="parliament.representative", headcount=3)
+    voted("position_close", MEMBERS, position="economy.tax_officer")
+    assert (majority("Parliament"), majority("Economy")) == ((4, 6), (3, 5)) and failures() == {}
+
+
+def test_nobody_takes_the_only_seat_of_a_department_alone(realm):
+    seat("government.minister", "bob")
+    voted("position_edit", MEMBERS, position="justice.judge", headcount=1)
+    voted("position_close", MEMBERS, position="economy.tax_officer")
+    for position in ("justice.judge", "economy.treasurer"):
+        assert "proposal" in ok("appoint", "bob", user="bob", position=position), position
+        assert not [a for a in Position[position].appointments if a.status == "active"]
 
 
 # ---- a new version, and who may change what
@@ -221,6 +332,37 @@ def test_a_new_version_changes_what_it_changes_and_keeps_what_the_realm_voted(re
     assert Department["Government"].policy["n"] == 7 and Department["Government"].policy["m"] == 4
     assert "codex.revert" not in UserProfile["parliament.speaker"].allowed_to
     assert "codex.revert" not in UserProfile["parliament.representative"].allowed_to
+
+
+def test_a_new_version_takes_away_free_seats_and_nobodys_office(realm):
+    seat("economy.tax_officer", "bob", "dana")
+    text = AGORA["spain/organization"].decode()
+    for old, new in (('"tax_officer", "headcount": 4', '"tax_officer", "headcount": 1'),  # two are taken: it stays
+                     ('"minister", "headcount": 4', '"minister", "headcount": 2'),
+                     ('{"title": "speaker", "headcount": 1, "salary": 5000},', ""),
+                     ('"Justice", "parent": "Parliament", "unanimous": True', '"Justice", "parent": "Parliament", "unanimous": False')):
+        assert old in text, old
+        text = text.replace(old, new)
+    assert installs({"spain/organization": text.encode()}, MEMBERS) == "" and failures() == {}
+    assert Position["economy.tax_officer"].headcount == 4 and Position["parliament.speaker"].status == "closed"
+    assert [majority(d) for d in ("Parliament", "Government", "Economy", "Justice")] == [(3, 5), (2, 3), (3, 5), (2, 3)]
+
+
+def test_a_department_that_nobody_gave_a_rule_gets_a_majority(realm):
+    """As a realm has it that comes from version 1 of the single-file Agora: one person decided."""
+    Department["Economy"].policy = {"m": 1, "n": 1, "quorum": 0, "veto": []}
+    CodexMemory[codex.memory_key()].memory = {}
+    assert installs({"spain/organization": AGORA["spain/organization"] + b"\n"}, MEMBERS) == "" and failures() == {}
+    assert majority("Economy") == (3, 5)
+
+
+@pytest.mark.parametrize("number", ["days_to_pay", "surcharge", "suspend_after_days", "withhold"])
+def test_parliament_takes_no_number_away(realm, number):
+    """The chapters that read it would stop."""
+    seated()
+    lines = AGORA["spain/finances"].decode().splitlines(keepends=True)
+    fewer = "".join([line for line in lines if not line.startswith("    " + number)]).encode()
+    assert "needs " + number in installs({"spain/finances": fewer}, PARLIAMENT, department="Parliament")
 
 
 def test_parliament_changes_the_numbers_within_their_limits(realm):
