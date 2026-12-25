@@ -4,11 +4,13 @@ from ggg_sdk import hook, realm
 
 from .debts import start_collecting
 from .payroll import start_payroll
+from .settings import vote_together
 
 
 @hook
 def on_stage_change(args):
-    """Entering beta: every citizen gets a membership invoice and salaries and the follow-up of late payments start."""
+    """From the launch on, the whole realm decides by a vote. Entering beta: every citizen gets a membership invoice and salaries and the follow-up of late payments start."""
+    vote_together()
     if args.get("stage") != "beta":
         return {"skipped": args.get("stage")}
     fee = realm.setting("fees.monthly_membership") or realm.setting("fees.registration", 0)

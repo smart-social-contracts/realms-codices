@@ -7,15 +7,15 @@ from .departments import DEPARTMENTS
 from .debts import start_collecting
 from .payroll import start_payroll
 from .seats import policy
-from .settings import BILLING, NAME
+from .settings import BILLING, NAME, vote_together
 from .updates import remember_version, set_voting_rules, update_department
 
 
 @hook
 def init(args):
     """Enforce the codex's registration policy, then set the voting rules, create the departments and
-    courts that do not exist yet and bring the others up to this version. A realm that already bills when this version is installed starts to pay its salaries and to
-    follow up its unpaid taxes now."""
+    courts that do not exist yet and bring the others up to this version. A realm that has launched puts what the whole
+    realm decides to a vote now, and one that already bills starts to pay its salaries and to follow up its unpaid taxes."""
     wanted = {"open_registration": realm.setting("onboarding.registration.open_registration", False)}
     if not realm.info.get("name"):
         wanted["name"] = NAME
@@ -24,6 +24,8 @@ def init(args):
     set_voting_rules()
     create_departments()
     remember_version()
+    if realm.stage != "setup":
+        vote_together()
     if realm.stage in BILLING:
         start_payroll()
         start_collecting()

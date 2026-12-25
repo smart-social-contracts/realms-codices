@@ -24,6 +24,17 @@ DAY = 86400
 PERCENT = 1_000_000  # a share is in hundred-millionths
 
 
+def vote_together():
+    """What the whole realm decides goes to a vote of its members. A realm starts with a root department that one person
+    may decide for (1 of 1), as its founder does in setup; left so, whoever holds the permission, such as any one member of
+    Parliament over the voting rules, would decide alone. The votes are counted by the realm's own rules, not by this one.
+    A people decides by voting (GG Art. 20, CE Art. 23). A stricter rule that the realm set stays."""
+    rule = realm.call("department_get", department="Administration")["department"]["policy"] or {}
+    if int(rule.get("n", 1)) > 1 or rule.get("quorum") or rule.get("veto"):
+        return
+    realm.effect("department_set_policy", department="Administration", m=2, n=2)
+
+
 def since_billing():
     """The date the realm started to bill, or today where it did before the realm kept that date."""
     stages = realm.info.get("stages") or {}
@@ -308,7 +319,8 @@ def date(month):
 
 @hook
 def on_stage_change(args):
-    """Entering beta: every citizen gets a membership invoice and salaries and the follow-up of late payments start."""
+    """From the launch on, the whole realm decides by a vote. Entering beta: every citizen gets a membership invoice and salaries and the follow-up of late payments start."""
+    vote_together()
     if args.get("stage") != "beta":
         return {"skipped": args.get("stage")}
     fee = realm.setting("fees.monthly_membership") or realm.setting("fees.registration", 0)
@@ -467,8 +479,8 @@ def remember_version():
 @hook
 def init(args):
     """Enforce the codex's registration policy, then set the voting rules, create the departments and
-    courts that do not exist yet and bring the others up to this version. A realm that already bills when this version is installed starts to pay its salaries and to
-    follow up its unpaid taxes now."""
+    courts that do not exist yet and bring the others up to this version. A realm that has launched puts what the whole
+    realm decides to a vote now, and one that already bills starts to pay its salaries and to follow up its unpaid taxes."""
     wanted = {"open_registration": realm.setting("onboarding.registration.open_registration", False)}
     if not realm.info.get("name"):
         wanted["name"] = NAME
@@ -477,6 +489,8 @@ def init(args):
     set_voting_rules()
     create_departments()
     remember_version()
+    if realm.stage != "setup":
+        vote_together()
     if realm.stage in BILLING:
         start_payroll()
         start_collecting()

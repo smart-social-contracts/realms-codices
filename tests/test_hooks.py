@@ -9,6 +9,8 @@ import os
 import pathlib
 import sys
 
+import pytest
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BACKEND = pathlib.Path(os.environ.get("REALM_BACKEND", ROOT.parent / "src" / "realm_backend"))
 SDK = {}
@@ -16,7 +18,11 @@ exec((BACKEND / "core" / "sdk.py").read_text(), SDK)
 USERS = [{"id": "alice", "status": "active", "profiles": ["member"]},
          {"id": "founder", "status": "active", "profiles": ["member", "admin"]}]
 READS = {"user_list": {"users": USERS, "next": None},
-         "department_list": {"departments": [{"id": "Administration"}], "next": None}}
+         "department_list": {"departments": [{"id": "Administration"}], "next": None},
+         "department_get": {"department": {"policy": {"m": 1, "n": 1, "quorum": 0, "veto": []}}, "positions": []}}
+
+
+READS_AT_START = dict(READS)
 
 
 def hooks(codex):
@@ -88,7 +94,21 @@ def test_agora_beta_bills_members_but_not_admins_and_starts_the_payroll():
     result, effects = run("agora", "on_stage_change", {"stage": "beta"})
     assert result == {"invoiced": 1}
     assert effects[-2:] == [["codex_task_schedule", {"hook": h, "every": 3600}] for h in ("pay_salaries", "collect_taxes")]
-    assert run("agora", "on_stage_change", {"stage": "production"})[1] == []
+    assert run("agora", "on_stage_change", {"stage": "production"})[1] == [VOTES]
+
+
+VOTES = ["department_set_policy", {"department": "Administration", "m": 2, "n": 2}]
+
+
+@pytest.mark.parametrize("codex", ["agora", "syntropia"])
+def test_what_the_whole_realm_decides_is_put_to_a_vote_from_the_launch_on(codex, monkeypatch):
+    """Left at the 1 of 1 a realm starts with, any one member of Parliament would change the voting rules alone."""
+    assert run(codex, "on_stage_change", {"stage": "alpha"})[1] == [VOTES]
+    assert VOTES not in run(codex, "init", status="setup")[1]  # the founder still decides
+    assert VOTES in run(codex, "init", status="alpha")[1]
+    strict = {"department": {"policy": {"m": 1, "n": 1, "quorum": 5, "veto": []}}, "positions": []}
+    monkeypatch.setitem(READS, "department_get", strict)
+    assert run(codex, "on_stage_change", {"stage": "alpha"})[1] == []
 
 
 def test_agora_installed_in_a_realm_that_bills_starts_the_payroll():
@@ -181,6 +201,8 @@ def existing(monkeypatch, space, change=lambda positions: None, policy=None, lac
     made = {d["name"]: d for d in space["DEPARTMENTS"]}
 
     def department(department):
+        if department == "Administration":
+            return READS_AT_START["department_get"]
         d = made[department]
         rows = [{"id": space["seat_of"](d["name"], p["title"]), "title": p["title"], "headcount": p["headcount"],
                  "salary": p["salary"] * 100_000_000, "status": "open", "filled": 1,
@@ -207,7 +229,8 @@ def economy(**changes):
 
 
 def updated(memory):
-    return [e for e in run("agora", "init", memory=memory, voting=RULES, name="Agora")[1] if e[0] != "codex_remember"]
+    return [e for e in run("agora", "init", memory=memory, voting=RULES, name="Agora")[1]
+            if e[0] != "codex_remember" and e != VOTES]
 
 
 def space_of():

@@ -132,6 +132,9 @@ today:
 
 ## Settings
 
+- **From the launch on, what the whole realm decides goes to a vote.** A realm starts with a root department one person may
+  decide for, as the founder does in setup. Agora ends that at the launch; otherwise any one member of Parliament could
+  change the voting rules or revert the codex alone.
 - `init` makes `governance` the realm's voting rules: `voting_window_days`, `quorum_percent` and `approval_threshold`.
   A rule that the founder or a vote has set already stays, and the founder may change them before the launch. The realm
   does not read `governance` by itself, nor the policy that `seed` declares for Administration, the root department.

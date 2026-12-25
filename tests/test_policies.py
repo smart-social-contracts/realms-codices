@@ -70,7 +70,7 @@ def test_the_voting_rules_lie_within_the_ranges_the_codex_advises(codex):
 
 @pytest.mark.parametrize("codex", SEEDED)
 def test_init_seeds_each_department_with_its_policy(codex):
-    _, effects = run(codex, "init")
+    _, effects = run(codex, "init", status="setup")
     seeded = {a["department"]: {k: v for k, v in a.items() if k != "department"}
               for op, a in effects if op == "department_set_policy"}
     assert seeded == {d["name"]: d["policy"] for d in departments(codex) if d["name"] != "Administration"}

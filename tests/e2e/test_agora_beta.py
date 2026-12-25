@@ -24,21 +24,22 @@ def populate(realm):
     code = realm.ok("invite_create", "ctl", max_uses=len(JOINING))["invite"]["code"]
     for name in JOINING:
         realm.ok("realm_join", name, code=code)
-    realm.ok("role_assign", "ctl", user=realm.who("ada"), profile="admin")
+    decide(realm, "role_assign", user=realm.who("ada"), profile="admin")
     for name, (department, title, _) in OFFICERS.items():
         seat = {"user": realm.who(name), "position": f"{department.lower()}.{title}"}
         if department == "Parliament":
-            realm.ok("appoint", "ctl", **seat)
+            decide(realm, "appoint", **seat)
         else:  # once Parliament has members enough to vote, it appoints the others
             realm.vote("Parliament", PARLIAMENT, "appoint", **seat)
 
 
 def fund_departments(realm):
     """A payment to the realm, split among the four departments by an allocation rule."""
-    realm.ok("treasury_configure", "ctl", config={"auto_allocate": True})
-    rule = realm.ok("allocation_rule_draft", "ctl", source_fund="ROOT",
-                    rules=[{"fund": f, "share": 25_000_000} for f in FUNDS.values()])["rule"]
-    realm.ok("allocation_rule_propose", "ctl", rule=rule)
+    decide(realm, "treasury_configure", config={"auto_allocate": True})
+    drafted = decide(realm, "allocation_rule_draft", source_fund="ROOT",
+                     rules=[{"fund": f, "share": 25_000_000} for f in FUNDS.values()])
+    rule = drafted["result"]["rule"]
+    decide(realm, "allocation_rule_propose", rule=rule)
     amount = 4 * SHARE + FEE  # the ledger's fee is for moving the payment into the realm's main account
     bill = realm.ok("invoice_create", "ctl", payer=realm.who("carl"), amount=amount,
                     items=[{"concept": "grant", "amount": amount}])["invoice"]
@@ -105,8 +106,8 @@ def healthy(realm):
 def decide(realm, op, **args):
     """The members vote for ``op``, in a vote of the whole realm: the founder last, who never pays and is
     suspended in the story: the vote is over by then."""
-    realm.vote("", [*OFFICERS, "carl", "ada", "founder"], "proposal_create", title=op,
-               action={"op": op, "args": args})
+    return realm.vote("", [*OFFICERS, "carl", "ada", "founder"], "proposal_create", title=op,
+                      action={"op": op, "args": args})
 
 
 @pytest.fixture(scope="module")
@@ -124,6 +125,9 @@ def test_the_realm_launches_in_alpha_with_agoras_departments(agora):
 
 def test_nobody_is_billed_or_paid_in_alpha(agora):
     populate(agora)
+    # Nobody decides alone for the realm, whatever their seat allows.
+    asked = agora.ok("governance_update", "sara", voting_window=3600)["proposal"]
+    assert agora.read("proposal_get", proposal=asked)["proposal"]["status"] == "voting"
     fund_departments(agora)
     assert all(invoices(agora, name, "membership") == [] for name in [*CITIZENS, "ada"])
     assert paid(agora) == {}

@@ -26,7 +26,20 @@ def init(args):
     if any(realm.info.get(k) != v for k, v in wanted.items()):
         realm.configure(**wanted)
     realm.seed()
+    if realm.stage != "setup":
+        vote_together()
     return {"codex": "syntropia"}
+
+
+def vote_together():
+    """What the whole city decides goes to a vote of its citizens. A realm starts with a root department that one person
+    may decide for (1 of 1), as its founder does in setup; left so, any one member of Congress would change the voting
+    rules alone. The votes are counted by the realm's own rules. A people decides by voting (Germany, Grundgesetz Art. 20;
+    Spain, Constitución Art. 23). A stricter rule that the city set stays."""
+    rule = realm.call("department_get", department="Administration")["department"]["policy"] or {}
+    if int(rule.get("n", 1)) > 1 or rule.get("quorum") or rule.get("veto"):
+        return
+    realm.effect("department_set_policy", department="Administration", m=2, n=2)
 
 
 @hook
@@ -48,7 +61,8 @@ def on_user_register(args):
 
 @hook
 def on_stage_change(args):
-    """Entering beta: membership invoices, payroll, and every citizen is asked for their real identity."""
+    """From the launch on, the whole city decides by a vote. Entering beta: membership invoices, payroll, and every citizen is asked for their real identity."""
+    vote_together()
     if args.get("stage") != "beta":
         return {"skipped": args.get("stage")}
     fee = realm.setting("fees.monthly_membership") or realm.setting("fees.registration", 0)
