@@ -9,7 +9,7 @@ on:
 env:
   # The realms-gos commit the codices run on; pinned like the one that checks the legislation (check-legislation.yml), and
   # bumped the same way: a codex that needs something new of the realm moves it here.
-  REALMS_GOS_COMMIT: 14920e2b71fd76ad08281e7cc2320cec5f7ff5bc
+  REALMS_GOS_COMMIT: e566367993b7028cf534788212ea9b42395f5fe2
 
 jobs:
   test:
@@ -23,19 +23,26 @@ jobs:
         with:
           python-version: "3.10"
 
-      - name: Fetch the realm SDK, at the pinned commit
+      - name: Fetch the realm's code, at the pinned commit
         run: |
           git init -q ../realms-gos
           git -C ../realms-gos fetch -q --depth 1 https://github.com/smart-social-contracts/realms-gos.git "$REALMS_GOS_COMMIT"
           git -C ../realms-gos checkout -q FETCH_HEAD
 
-      - name: Run codex hook tests
-        run: pip install pytest && REALM_BACKEND=../realms-gos/src/realm_backend pytest tests -q
+      - name: Install what the realm's own tests need
+        run: pip install -r ../realms-gos/requirements.txt pytest cedarpy==4.12.2
 
-  # Agora on the real realm wasm and a real ledger, on PocketIC (tests/e2e).
+      - name: Run the hooks, and the layered codices on the realm's code in process
+        run: REALM_BACKEND=../realms-gos/src/realm_backend pytest tests -q --ignore tests/e2e
+
+  # Agora on the real realm wasm and a real ledger, on PocketIC (tests/e2e): the single-file one and the layered one.
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        file: [test_agora_beta.py, test_layered_agora.py]
     env:
       # The PocketIC server realms-gos tests its wasm on, and its sha256: bump them with its .github/workflows/ci-pr.yml.
       POCKET_IC_URL: https://download.dfinity.systems/ic/719ff387aab462ce5759c4c20c30de959fe9538c/binaries/x86_64-linux/pocket-ic.gz
@@ -65,8 +72,5 @@ jobs:
           chmod +x "$RUNNER_TEMP/pocket-ic"
           echo "POCKET_IC_BIN=$RUNNER_TEMP/pocket-ic" >> "$GITHUB_ENV"
 
-      - name: Run the layered codices on the realm's code, in process
-        run: pip install cedarpy==4.12.2 && REALM_BACKEND=../realms-gos/src/realm_backend pytest tests/realm -q
-
-      - name: Run the end-to-end tests
-        run: REALM_BACKEND=../realms-gos/src/realm_backend pytest tests/e2e -q
+      - name: Run the end-to-end test
+        run: REALM_BACKEND=../realms-gos/src/realm_backend pytest tests/e2e/${{ matrix.file }} -q
