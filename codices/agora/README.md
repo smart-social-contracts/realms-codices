@@ -2,7 +2,7 @@
 
 A **parliamentary democracy**, and the **incumbent migration** codex: an existing public administration replaces its entire IT infrastructure with Realms GOS in a **1-to-1 migration**. Onboarding is by **bulk import or manual entry by the Government, or an invitation from the realm's admin** — there is **no ZK passport** step (legitimacy is inherited from the existing administration). Imported citizens become active members immediately.
 
-The realm follows the standard lifecycle (`alpha → beta → production → …`). During the **migration phases (alpha/beta)** members **pay nothing**: the member dashboard shows their declaration and any *potential future* tax deadlines so they can prepare, and the codex describes for the public dashboard the **percentage of population migrated** and the **departments** coming online, which it does not show yet (see *Settings*). Quarters are **well-defined in advance**, each mapped to specific zones. A registration invoice is only issued once the realm is live (beta/production) and a fee is configured.
+The realm follows the standard lifecycle (`alpha → beta → production → …`). During the **migration (alpha)** members **pay nothing**: the member dashboard shows their declaration and any *potential future* tax deadlines so they can prepare, and the codex describes for the public dashboard the **percentage of population migrated** and the **departments** coming online, which it does not show yet (see *Settings*). Quarters are **well-defined in advance**, each mapped to specific zones. A registration invoice is only issued once the realm is live (beta/production) and a fee is configured.
 
 ## The code
 
@@ -15,7 +15,9 @@ src/
 ├── setup.py          init: creates the departments and courts
 ├── members.py        on_user_register: the welcome, and the invoice once the realm bills
 ├── billing.py        on_stage_change: what starts at beta
-├── payroll.py        pay_salaries: the salaries of the month, in batches
+├── payroll.py        pay_salaries: the salaries, in batches, what is owed of earlier months first
+├── debts.py          who does not pay: surcharge, suspension, and their end
+├── seats.py          how many seats decide, also when their number changes
 ├── courts.py         the three courts
 ├── settings.py       names the files share
 └── departments/      parliament.py, government.py, economy.py, justice.py: seats and powers of each
@@ -30,10 +32,14 @@ Comments name the countries a rule follows, with the provision.
 | `init` | Enforces invite-only registration, names the realm if unnamed, creates the departments, their seats and the courts that do not exist yet |
 | `on_user_register` | Alpha: a welcome notice, nothing to pay. Beta/production: registration invoice + notice |
 | `on_stage_change` | Entering beta: membership invoice for every non-admin member, and the payroll starts |
-| `pay_salaries` | Every hour from beta on: each department pays up to 100 of this month's salaries not yet paid, as far as its fund goes. The rest wait for the next hour |
+| `pay_salaries` | Every hour from beta on: each department pays up to 100 of the salaries it owes of each month, the oldest month first and at most a year back, as far as its fund goes. Up to 30 % of a salary pays the employee's own overdue invoices |
+| `collect_taxes` | Every hour from beta on: asks the ledger about the invoices past their date, adds a surcharge of 5 % to a late tax or fee, and suspends the member 30 days later |
+| `on_invoice_paid` | Ends that suspension once nothing is overdue |
+| `check_appointment` | Refuses a new office to a member suspended for a debt |
+| `on_seats_change` | A department with more or fewer seats needs more or fewer votes, unless it voted a rule of its own |
 
-`on_stage_change` bills at `beta`, which no operation of the realm reaches yet: only the launch changes the stage,
-to `alpha`.
+The launch puts the realm in `alpha`. Parliament then votes to enter `beta` and `production` (`realm_stage_set`), and
+sets the days, surcharge and shares above (`codex_setting_set`).
 
 ## Departments
 

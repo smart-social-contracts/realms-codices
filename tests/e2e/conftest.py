@@ -125,27 +125,16 @@ class Realm:
         self.ledger.mint(self.id, int(invoice["amount"]), bytes.fromhex(invoice["pay_to"]["subaccount"]))
         assert self.ok("invoice_check", name, invoice=invoice["id"])["status"] == "paid"
 
-    def enter(self, stage):
-        """Move the realm to ``stage`` and run the codex's ``on_stage_change``, as the realm does.
-
-        No operation of the realm sets a stage after ``alpha`` yet (realms-gos, docs/codices/sdk.md), so this does in
-        the canister what ``setup_launch`` does: it sets the status, then runs the hook. The hook's payments call the
-        ledger, so it runs from a timer, which may wait for another canister. When the realm has an operation for it, call
-        that here instead."""
-        printed = self.canister.shell(
-            "from api import codex\nfrom core import chain\nfrom ggg import Realm\n"
-            f"Realm['1'].status = {stage!r}\nchain.E2E_HOOK = None\n"
-            "def enter():\n"
-            f"    chain.E2E_HOOK = yield from codex.hook('on_stage_change', {{'stage': {stage!r}}})\n"
-            "chain.set_timer(0, enter)")
-        assert "Traceback" not in printed, printed
-        for _ in range(20):
-            self.canister.wait(1)
-            out = self.canister.shell("import json\nfrom core import chain\nprint(json.dumps(chain.E2E_HOOK, default=str))")
-            if out.strip() != "null":
-                assert self.stage() == stage
-                return json.loads(out)
-        raise AssertionError(f"on_stage_change did not finish: {out}")
+    def vote(self, decides, voters, op, **args):
+        """The first of ``voters`` calls ``op``, which the department ``decides`` puts to a vote, and they vote until it is decided; ``""`` is the whole realm."""
+        proposal = self.ok(op, voters[0], **args)["proposal"]
+        for name in voters:
+            if self.read("proposal_get", proposal=proposal)["proposal"]["status"] != "voting":
+                break
+            self.ok("proposal_vote", name, proposal=proposal, choice="yes")
+        out = self.read("proposal_get", proposal=proposal)["proposal"]
+        assert out["status"] == "executed" and decides in ("", out["department"]), str(out["result"])
+        return out
 
 
 @pytest.fixture(scope="session")

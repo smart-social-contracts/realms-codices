@@ -22,7 +22,7 @@ READS = {"user_list": {"users": USERS, "next": None},
 def hooks(codex):
     """What the codex's ``hooks.py`` defines, loaded with the realm's SDK."""
     sdk = type(sys)("ggg_sdk")
-    sdk.rpc = lambda op, **kw: {"ok": True, **READS[op]}
+    sdk.rpc = lambda op, **kw: {"ok": True, **(READS[op](**kw) if callable(READS[op]) else READS[op])}
     exec(SDK["SOURCE"], sdk.__dict__)
     sys.modules["ggg_sdk"] = sdk
     space = {}
@@ -87,7 +87,7 @@ def test_agora_init_leaves_what_exists_alone(monkeypatch):
 def test_agora_beta_bills_members_but_not_admins_and_starts_the_payroll():
     result, effects = run("agora", "on_stage_change", {"stage": "beta"})
     assert result == {"invoiced": 1}
-    assert effects[-1] == ["codex_task_schedule", {"hook": "pay_salaries", "every": 3600}]
+    assert effects[-2:] == [["codex_task_schedule", {"hook": h, "every": 3600}] for h in ("pay_salaries", "collect_taxes")]
     assert run("agora", "on_stage_change", {"stage": "production"})[1] == []
 
 
@@ -96,12 +96,68 @@ def test_agora_installed_in_a_realm_that_bills_starts_the_payroll():
     assert "codex_task_schedule" in ops(run("agora", "init", status="beta")[1])
 
 
-def test_agora_pays_the_month_in_batches_once_it_bills():
-    result, effects = run("agora", "pay_salaries", status="beta")
-    assert result == {"month": "2026-09"}
-    assert effects == [["payroll_run", {"department": d, "period": "2026-09", "limit": 100}]
-                       for d in ("Parliament", "Government", "Economy", "Justice")]
+def test_agora_pays_what_it_owes_of_each_month_the_oldest_first():
+    result, effects = run("agora", "pay_salaries", status="beta", stages={"alpha": "2026-01-01", "beta": "2026-07-15"})
+    assert result == {"months": ["2026-07", "2026-08", "2026-09"]}
+    assert [a["department"] for _, a in effects[:4]] == ["Parliament", "Government", "Economy", "Justice"]
+    assert [(a["period"], a["since"], a["until"]) for _, a in effects[::4]] == [
+        ("2026-07", "2026-07-15", "2026-08-01"), ("2026-08", "2026-08-01", "2026-09-01"),
+        ("2026-09", "2026-09-01", "2026-10-01")]
+    assert all((op, a["limit"], a["withhold"]) == ("payroll_run", 100, 30_000_000) for op, a in effects)
     assert run("agora", "pay_salaries", status="alpha")[1] == []
+    assert run("agora", "pay_salaries", status="beta")[0] == {"months": ["2026-09"]}  # no date kept: from now on
+
+
+def test_agora_looks_back_a_year_and_no_more():
+    months = hooks("agora")["months_owed"]("2019-03-01", "2026-01-31")
+    assert (months[0][0], months[-1], len(months)) == ("2025-01", ("2026-01", "2026-01-01", "2026-02-01"), 13)
+
+
+def due_invoices(monkeypatch, rows):
+    """The realm answers invoice_due_list with ``rows``, by status and what else is asked."""
+    def answer(**kw):
+        return {"invoices": rows.get((kw["status"], kw.get("payer_status"))) or [], "next": None}
+    monkeypatch.setitem(READS, "invoice_due_list", answer)
+
+
+def test_agora_follows_up_late_taxes_in_steps(monkeypatch):
+    bill = {"payer": "User:carl", "amount": "1000", "symbol": "REALM", "reason": "membership"}
+    due_invoices(monkeypatch, {("pending", None): [{"id": "INV-1", **bill}], ("overdue", None): [{"id": "INV-2", **bill}],
+                               ("overdue", "active"): [{"id": "INV-3", **bill}, {"id": "INV-4", **bill}]})
+    effects = run("agora", "collect_taxes", status="beta")[1]
+    assert ops(effects) == ["invoice_refresh", "invoice_surcharge", "notification_send", "user_set_status", "notification_send"]
+    assert effects[0][1] == {"invoice": "INV-1"} and (effects[1][1]["invoice"], effects[1][1]["amount"]) == ("INV-2", 50)
+    assert effects[3][1] == {"user": "carl", "status": "suspended", "reason": "debt"}
+    assert run("agora", "collect_taxes", status="alpha")[1] == []
+
+
+def test_agora_gives_the_rights_back_only_for_a_debt_that_is_paid(monkeypatch):
+    paid = {"invoice": "INV-1", "payer": "User:carl", "reason": "membership"}
+    due_invoices(monkeypatch, {})
+    monkeypatch.setitem(READS, "member_standing", {"status": "suspended", "reason": "debt"})
+    assert run("agora", "on_invoice_paid", paid)[1][0] == ["user_set_status", {"user": "carl", "status": "active"}]
+    assert run("agora", "on_invoice_paid", {**paid, "payer": "Organization:x"})[1] == []
+    due_invoices(monkeypatch, {("overdue", None): [{"id": "INV-2"}]})
+    assert run("agora", "on_invoice_paid", paid)[1] == []
+    due_invoices(monkeypatch, {})
+    monkeypatch.setitem(READS, "member_standing", {"status": "suspended", "reason": ""})  # by a vote or a judge
+    assert run("agora", "on_invoice_paid", paid)[1] == []
+
+
+def test_agora_refuses_an_office_only_to_who_is_suspended_for_a_debt():
+    asked = {"user": "carl", "position": "economy.treasurer", "status": "suspended", "reason": "debt"}
+    assert "until they are paid" in run("agora", "check_appointment", asked)[0]["refuse"]
+    assert run("agora", "check_appointment", {**asked, "reason": ""})[0] == {}
+
+
+def test_agora_majorities_follow_the_seats_unless_the_department_voted_its_own():
+    asked = {"department": "Parliament", "before": 6, "seats": 11, "policy": {"m": 4, "n": 6, "quorum": 5, "veto": ["x"]}}
+    assert run("agora", "on_seats_change", asked)[1] == [
+        ["department_set_policy", {"department": "Parliament", "quorum": 5, "veto": ["x"], "m": 6, "n": 11}]]
+    judges = {"department": "Justice", "before": 3, "seats": 5, "policy": {"m": 3, "n": 3}}
+    assert run("agora", "on_seats_change", judges)[1][0][1]["m"] == 5
+    assert run("agora", "on_seats_change", {**asked, "policy": {"m": 5, "n": 6}})[1] == []
+    assert run("agora", "on_seats_change", {**asked, "department": "Parks"})[1] == []
 
 
 def test_dominion_invoices_in_its_own_currency():

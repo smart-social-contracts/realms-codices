@@ -2,12 +2,13 @@
 
 from ggg_sdk import hook, realm
 
+from .debts import start_collecting
 from .payroll import start_payroll
 
 
 @hook
 def on_stage_change(args):
-    """Entering beta: every citizen gets a membership invoice and payroll starts."""
+    """Entering beta: every citizen gets a membership invoice and salaries and the follow-up of late payments start."""
     if args.get("stage") != "beta":
         return {"skipped": args.get("stage")}
     fee = realm.setting("fees.monthly_membership") or realm.setting("fees.registration", 0)
@@ -18,4 +19,5 @@ def on_stage_change(args):
                                     "your membership invoice (`%s %s`) in the *Invoices* section."
                                     % (fee, realm.currency))
     start_payroll()
+    start_collecting()
     return {"invoiced": billed}

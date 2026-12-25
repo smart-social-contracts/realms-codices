@@ -11,6 +11,10 @@
 # - Germany: the two chambers elect the judges of the Constitutional Court (GG Art. 93).
 # - United States: the President's judges need the Senate's consent (Constitution, Art. II, section 2).
 #
+# It decides when the realm goes from one stage to the next, as when money starts to flow (beta), and what a late
+# taxpayer owes (see debts.py). Taxes and their surcharges are set by law in both countries: Spain, CE Art. 133; Germany,
+# GG Art. 105.
+#
 # More than half of all its seats must agree. That is stricter than an ordinary law in Spain, where half of the members
 # present is the bar (CE Art. 79), or in Germany, where it is half of the votes cast (GG Art. 42).
 #
@@ -23,7 +27,7 @@ PARLIAMENT = {
                    "and appoint and remove the Government and the judges.",
     "fund": "DEPT-PARLIAMENT",
     "permissions": ["codex.revert", "governance.update", "tax.manage", "org.set_policy", "org.appoint",
-                    "org.expel", "proposal.manage", "treasury.view", "document.manage"],
+                    "org.expel", "realm.set_stage", "codex.configure", "proposal.manage", "treasury.view", "document.manage"],
     "positions": [{"title": "speaker", "headcount": 1, "salary": 5000},
                   {"title": "representative", "headcount": 5, "salary": 4000}],
 }

@@ -7,7 +7,8 @@ module are one story, in order.
 import pytest
 from conftest import FEE, UNIT, principal
 
-OFFICERS = {"sara": ("Parliament", "speaker", 5000), "pablo": ("Government", "prime_minister", 5000),
+PARLIAMENT = ["sara", "rosa", "raul", "rita"]  # four of the six seats: enough to decide
+OFFICERS = {"sara": ("Parliament", "speaker", 5000), **{n: ("Parliament", "representative", 4000) for n in PARLIAMENT[1:]}, "pablo": ("Government", "prime_minister", 5000),
             "tina": ("Economy", "treasurer", 4500), "julia": ("Justice", "judge", 5000)}
 JOINING = [*OFFICERS, "carl", "ada"]  # carl holds no office; ada is an administrator, whom Agora does not bill
 CITIZENS = ["founder", *OFFICERS, "carl"]  # once the realm has launched, its founder is a member like the others
@@ -15,7 +16,7 @@ FUNDS = {"Parliament": "DEPT-PARLIAMENT", "Government": "DEPT-GOVERNMENT", "Econ
          "Justice": "DEPT-JUSTICE"}
 SALARIES = {name: salary * UNIT for name, (_, _, salary) in OFFICERS.items()}
 DAY = 86400
-SHARE = 10_000 * UNIT  # what each department gets
+SHARE = 20_000 * UNIT  # what each department gets
 
 
 def populate(realm):
@@ -25,7 +26,11 @@ def populate(realm):
         realm.ok("realm_join", name, code=code)
     realm.ok("role_assign", "ctl", user=realm.who("ada"), profile="admin")
     for name, (department, title, _) in OFFICERS.items():
-        realm.ok("appoint", "ctl", user=realm.who(name), position=f"{department.lower()}.{title}")
+        seat = {"user": realm.who(name), "position": f"{department.lower()}.{title}"}
+        if department == "Parliament":
+            realm.ok("appoint", "ctl", **seat)
+        else:  # once Parliament has members enough to vote, it appoints the others
+            realm.vote("Parliament", PARLIAMENT, "appoint", **seat)
 
 
 def fund_departments(realm):
@@ -76,6 +81,11 @@ def give(realm, fund, amount):
     assert "Traceback" not in printed, printed
 
 
+def enter(realm, stage):
+    realm.vote("Parliament", PARLIAMENT, "realm_stage_set", stage=stage, department="Parliament")
+    assert realm.stage() == stage
+
+
 def invoices(realm, name, reason=None):
     rows = realm.read("my_invoices", name)["invoices"]
     return [i for i in rows if reason is None or i["reason"] == reason]
@@ -84,6 +94,18 @@ def invoices(realm, name, reason=None):
 def paid(realm):
     """What each member holds on the ledger, those with nothing left out."""
     return {name: held for name in [*CITIZENS, "ada"] if (held := realm.purse(name))}
+
+
+def healthy(realm):
+    out = realm.read("codex_status")
+    assert out["healthy"], out.get("problem")
+    return True
+
+
+def decide(realm, op, **args):
+    """The members vote for ``op``, in a vote of the whole realm: all but the founder, who never pays and is suspended."""
+    realm.vote("", [*OFFICERS, "carl", "ada"], "proposal_create", title=op,
+               action={"op": op, "args": args})
 
 
 @pytest.fixture(scope="module")
@@ -107,45 +129,92 @@ def test_nobody_is_billed_or_paid_in_alpha(agora):
     assert {f: agora.funds()[f] for f in FUNDS.values()} == dict.fromkeys(FUNDS.values(), SHARE)
 
 
+def test_only_parliament_or_the_whole_realm_enters_beta(agora):
+    assert "needs realm.set_stage" in agora.call("realm_stage_set", "pablo", stage="beta", department="Parliament")["error"]
+    assert "does not handle" in agora.call("realm_stage_set", "sara", stage="beta", department="Government")["error"]
+    assert "beta comes next" in agora.call("realm_stage_set", "sara", stage="production", department="Parliament")["error"]
+    assert agora.stage() == "alpha"
+
+
 def test_beta_bills_every_citizen_and_pays_every_officer(agora):
-    out = agora.enter("beta")
-    assert out["ok"] and all(e["ok"] for e in out["effects"]), out
-    assert out["result"] == {"invoiced": len(CITIZENS)}
+    enter(agora, "beta")
     for name in CITIZENS:
         (bill,) = invoices(agora, name, "membership")
         assert (int(bill["amount"]), bill["symbol"], bill["status"]) == (UNIT, "TEST", "pending")
     assert invoices(agora, "ada", "membership") == []
-    agora.canister.wait(1)
+    hours(agora, 1)
+    assert healthy(agora)
     assert paid(agora) == SALARIES
-    assert agora.read("codex_status")["healthy"]
 
 
 def test_the_books_agree_with_the_ledger(agora):
-    funds = agora.funds()
+    spent = dict.fromkeys(FUNDS.values(), 0)
     for department, _, salary in OFFICERS.values():
-        assert funds[FUNDS[department]] == SHARE - salary * UNIT - FEE
+        spent[FUNDS[department]] += salary * UNIT + FEE
+    funds = agora.funds()
+    assert {f: funds[f] for f in spent} == {f: SHARE - out for f, out in spent.items()}
     assert sum(funds.values()) == agora.ledger.balance(agora.id)
 
 
-def test_a_citizen_pays_the_membership_invoice(agora):
-    before = sum(agora.funds().values())
-    agora.pay("carl", invoices(agora, "carl", "membership")[0])
-    assert sum(agora.funds().values()) == before + UNIT - FEE == agora.ledger.balance(agora.id)
-
-
 def test_nobody_is_paid_twice_in_a_month(agora):
-    hours(agora, 3)
-    agora.enter("beta")  # it schedules the payroll again
-    hours(agora, 2)
+    hours(agora, 4)
     assert paid(agora) == SALARIES
 
 
-def test_the_next_month_is_paid_by_itself(agora):
+def test_the_next_month_a_salary_pays_the_debts_first(agora):
+    """Sara pays her fee in time, and the money of who pays without a check is found. The others owe it when the next
+    salary comes, and it pays the fee and the surcharge."""
+    agora.pay("sara", invoices(agora, "sara", "membership")[0])
     fund_departments(agora)
-    agora.canister.wait(31 * DAY)
-    hours(agora, 2)
-    assert paid(agora) == {name: 2 * salary for name, salary in SALARIES.items()}
-    assert agora.read("codex_status")["healthy"]
+    agora.canister.wait(32 * DAY)
+    hours(agora, 4)
+    assert healthy(agora)
+    assert agora.purse("sara") == 2 * SALARIES["sara"]
+    for name in ["rosa", "pablo", "tina", "julia"]:
+        assert invoices(agora, name, "membership")[0]["status"] == "paid", name
+        assert agora.purse(name) == 2 * SALARIES[name] - UNIT, name
+    assert sum(agora.funds().values()) == agora.ledger.balance(agora.id)
+
+
+def test_who_does_not_pay_takes_a_surcharge_and_then_loses_their_rights(agora):
+    fee, late = invoices(agora, "carl", "membership")[0], invoices(agora, "carl", f"surcharge:{carls_fee(agora)}")
+    assert fee["status"] == "overdue" and [int(i["amount"]) for i in late] == [UNIT * 5 // 100]
+    assert agora.read("member_standing", user=agora.who("carl"))["status"] == "active"
+    agora.canister.wait(30 * DAY)
+    hours(agora, 3)
+    assert healthy(agora)
+    assert agora.read("member_standing", user=agora.who("carl")) == {"ok": True, "status": "suspended", "reason": "debt"}
+    assert len(invoices(agora, "carl", f"surcharge:{carls_fee(agora)}")) == 1  # once
+    seat = {"user": agora.who("carl"), "position": "economy.tax_officer"}
+    with pytest.raises(AssertionError, match="until they are paid"):  # Parliament votes for it, and it fails
+        agora.vote("Parliament", PARLIAMENT, "appoint", **seat)
+
+
+def carls_fee(realm):
+    return invoices(realm, "carl", "membership")[0]["id"]
+
+
+def test_the_rights_come_back_with_the_last_payment(agora):
+    agora.pay("carl", invoices(agora, "carl", "membership")[0])
+    standing = lambda: agora.read("member_standing", user=agora.who("carl"))["status"]  # noqa: E731
+    (extra,) = invoices(agora, "carl", f"surcharge:{carls_fee(agora)}")
+    if extra["status"] == "overdue":
+        assert standing() == "suspended"
+    agora.pay("carl", extra)
+    assert standing() == "active" and healthy(agora)
+
+
+def test_parliament_changes_what_a_late_payer_owes(agora):
+    agora.vote("Parliament", PARLIAMENT, "codex_setting_set", path="taxes.surcharge_percent", value=3)
+    assert agora.read("codex_status")["config"]["taxes"]["surcharge_percent"] == 3
+    assert "from 0 to 20" in agora.call("codex_setting_set", "sara", path="taxes.surcharge_percent", value=50)["error"]
+    assert "not a setting" in agora.call("codex_setting_set", "sara", path="governance.quorum_percent", value=1)["error"]
+
+
+def test_a_majority_follows_the_number_of_seats(agora):
+    decide(agora, "position_edit", position="parliament.representative", headcount=10)
+    policy = agora.read("department_get", department="Parliament")["department"]["policy"]
+    assert (policy["m"], policy["n"]) == (6, 11) and healthy(agora)
 
 
 def test_a_department_pays_those_it_has_money_for_and_the_others_when_it_has_more(new_realm):
@@ -154,9 +223,9 @@ def test_a_department_pays_those_it_has_money_for_and_the_others_when_it_has_mor
     populate(realm)
     judges = seat_judges(realm, 450)  # julia is one more
     wage = 5000 * UNIT + FEE
-    realm.enter("beta")
+    enter(realm, "beta")
     hours(realm, 1)
-    assert judges_paid(realm, judges) == 0 and realm.read("codex_status")["healthy"]  # no money yet
+    assert judges_paid(realm, judges) == 0 and healthy(realm)  # no money yet
 
     give(realm, "DEPT-JUSTICE", 230 * wage)
     batches = []
@@ -169,3 +238,25 @@ def test_a_department_pays_those_it_has_money_for_and_the_others_when_it_has_mor
     hours(realm, 4)
     assert judges_paid(realm, judges) == 451 and realm.funds()["DEPT-JUSTICE"] == 79 * wage
     assert {realm.ledger.balance(j) for j in judges} == {5000 * UNIT}  # each of them once
+
+
+def test_what_is_owed_of_a_month_is_paid_when_the_money_comes(new_realm):
+    """Economy has no money for two months. When it has some, the older month is paid first."""
+    realm = new_realm("agora")
+    populate(realm)
+    enter(realm, "beta")
+    for name in CITIZENS:  # nobody owes anything, so the salaries are whole
+        realm.pay(name, invoices(realm, name, "membership")[0])
+    realm.canister.wait(31 * DAY)
+    hours(realm, 1)
+    assert realm.purse("tina") == 0
+    wage = SALARIES["tina"] + FEE
+    give(realm, "DEPT-ECONOMY", wage)
+    hours(realm, 2)
+    assert realm.purse("tina") == SALARIES["tina"]
+    periods = realm.canister.shell("from ggg import Transfer\nprint([t.payroll for t in Transfer.load_some(1, 50)])")
+    first = realm.canister.shell("from ggg import Realm\nprint(Realm['1'].manifest_data['stages']['beta'][:7])").strip()
+    assert f"payroll {first} Economy" in periods
+    give(realm, "DEPT-ECONOMY", 3 * wage)
+    hours(realm, 3)
+    assert realm.purse("tina") == 2 * SALARIES["tina"] and healthy(realm)

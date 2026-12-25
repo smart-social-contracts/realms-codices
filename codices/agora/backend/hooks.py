@@ -13,6 +13,125 @@ GG is Germany's constitution and CE is Spain's, both as read in December 2026.
 from ggg_sdk import hook, realm
 
 
+# --- settings.py ---
+# What the other files share.
+
+NAME = "Agora"
+BILLING = ("beta", "production")
+DASHBOARD = "/extensions/member_dashboard"
+EVERY = 3600  # seconds between two runs of a scheduled function
+PERCENT = 1_000_000  # a share is in hundred-millionths
+
+
+def since_billing():
+    """The date the realm started to bill, or today where it did before the realm kept that date."""
+    stages = realm.info.get("stages") or {}
+    return min([stages[s] for s in BILLING if s in stages] or [realm.today])
+
+
+# --- debts.py ---
+# Who does not pay their taxes and fees: a surcharge first, then their rights as a member, until they pay.
+
+# In steps, so that nobody is punished for an oversight:
+# 1. An invoice is due 30 days after it is sent (`membership.invoice_validity_days`).
+# 2. Unpaid by then, it takes one surcharge of 5 % (Spain, Ley General Tributaria Art. 28.2, whose 10 and 20 % for later
+#    payers are left out; Germany adds 1 % a month, Abgabenordnung § 240).
+# 3. Unpaid 30 days later, the member is suspended: no vote in the realm's votes and no new office, until they pay.
+# 4. If the realm pays them a salary, part of it pays the debt (see payroll.py).
+#
+# Step 3 is not taken from a country. In Spain only a final judgment takes the vote away (Ley Orgánica 5/1985, Art. 3), and
+# the United States forbid it for unpaid taxes in federal elections (Constitution, 24th Amendment). It is by rule, the same
+# for everyone, and nobody decides it case by case. An officer keeps the office they hold, and their vote in it.
+#
+# Parliament sets the number of each step (`parameters` in the manifest); 0 days of step 3 suspends nobody.
+
+
+
+ROUND = 20  # invoices of each step in a round
+PAGES = 20  # pages of invoices a step reads in a round
+DAY = 86400
+TAXES = ["membership", "registration", "TaxDeclaration"]  # a court's fine is the court's to enforce
+DEBT = "debt"  # the reason of a suspension that ends with the payment; another one is not this codex's to end
+
+
+def start_collecting():
+    realm.schedule(collect_taxes, EVERY)
+
+
+@hook
+def collect_taxes(args):
+    """The next batch of each step."""
+    if realm.stage not in BILLING:
+        return {"skipped": realm.stage}
+    # The realm learns of a payment when it asks the ledger, and only then calls an invoice overdue.
+    for i in due("pending", realm.now):
+        realm.effect("invoice_refresh", invoice=i["id"])
+    percent = realm.setting("taxes.surcharge_percent", 5)
+    if percent > 0:
+        for i in due("overdue", realm.now, kinds=TAXES, surcharged=False):
+            surcharge(i, percent)
+    days = realm.setting("taxes.suspend_after_days", 30)
+    if days > 0:
+        late = due("overdue", realm.now - days * DAY, kinds=TAXES, payer_status="active")
+        for payer in sorted({i["payer"] for i in late}):
+            suspend(payer[len("User:"):])
+    return {}
+
+
+def due(status, before, **filters):
+    """Up to a batch of the unpaid invoices due before ``before``."""
+    found, cursor = [], 1
+    for _ in range(PAGES):
+        page = realm.call("invoice_due_list", **dict(filters, status=status, due_before=before, count=500, **{"from": cursor}))
+        found += page["invoices"]
+        cursor = page.get("next")
+        if not cursor or len(found) >= ROUND:
+            break
+    return found[:ROUND]
+
+
+def surcharge(invoice, percent):
+    amount = max(1, int(int(invoice["amount"]) * percent / 100))
+    realm.effect("invoice_surcharge", invoice=invoice["id"], amount=amount,
+                 due_at=realm.now + int(realm.setting("membership.invoice_validity_days", 30) * DAY))
+    if invoice["payer"].startswith("User:"):
+        realm.notify(invoice["payer"][len("User:"):], "A payment is late",
+                     "Invoice %s is past its due date and takes a surcharge of %s %%. If it stays unpaid your membership "
+                     "may be suspended: no vote and no new office until you pay." % (invoice["id"], percent),
+                     "billing", DASHBOARD)
+
+
+def suspend(user):
+    realm.effect("user_set_status", user=user, status="suspended", reason=DEBT)
+    realm.notify(user, "Your membership is suspended",
+                 "You have taxes or fees long overdue. You cannot vote or take a new office until you pay them; your "
+                 "rights come back by themselves when you do.", "billing", DASHBOARD)
+
+
+@hook
+def on_invoice_paid(args):
+    """The rights come back with the last overdue payment."""
+    kind, _, user = args["payer"].partition(":")
+    if kind != "User" or args["reason"].partition(":")[0] not in TAXES + ["surcharge"]:
+        return {}
+    standing = realm.call("member_standing", user=user)
+    if (standing["status"], standing["reason"]) != ("suspended", DEBT):
+        return {}
+    if any(True for _ in realm.every("invoice_due_list", "invoices", payer=args["payer"], status="overdue",
+                                     due_before=realm.now, kinds=TAXES + ["surcharge"])):
+        return {"still": "in debt"}
+    realm.effect("user_set_status", user=user, status="active")
+    realm.notify(user, "Your membership is active again", "Thank you: your payment has arrived.", "billing", DASHBOARD)
+    return {"restored": user}
+
+
+@hook
+def check_appointment(args):
+    if args["status"] == "suspended" and args["reason"] == DEBT:
+        return {"refuse": "%s has taxes or fees long overdue and takes no office until they are paid" % args["user"]}
+    return {}
+
+
 # --- departments/parliament.py ---
 # Parliament: above the Government and Justice, so it can appoint and remove ministers and judges.
 
@@ -27,6 +146,10 @@ from ggg_sdk import hook, realm
 # - Germany: the two chambers elect the judges of the Constitutional Court (GG Art. 93).
 # - United States: the President's judges need the Senate's consent (Constitution, Art. II, section 2).
 #
+# It decides when the realm goes from one stage to the next, as when money starts to flow (beta), and what a late
+# taxpayer owes (see debts.py). Taxes and their surcharges are set by law in both countries: Spain, CE Art. 133; Germany,
+# GG Art. 105.
+#
 # More than half of all its seats must agree. That is stricter than an ordinary law in Spain, where half of the members
 # present is the bar (CE Art. 79), or in Germany, where it is half of the votes cast (GG Art. 42).
 #
@@ -39,7 +162,7 @@ PARLIAMENT = {
                    "and appoint and remove the Government and the judges.",
     "fund": "DEPT-PARLIAMENT",
     "permissions": ["codex.revert", "governance.update", "tax.manage", "org.set_policy", "org.appoint",
-                    "org.expel", "proposal.manage", "treasury.view", "document.manage"],
+                    "org.expel", "realm.set_stage", "codex.configure", "proposal.manage", "treasury.view", "document.manage"],
     "positions": [{"title": "speaker", "headcount": 1, "salary": 5000},
                   {"title": "representative", "headcount": 5, "salary": 4000}],
 }
@@ -124,27 +247,27 @@ JUSTICE = {
 DEPARTMENTS = [PARLIAMENT, GOVERNMENT, ECONOMY, JUSTICE]  # a parent comes before the departments under it
 
 
-# --- settings.py ---
-# What the other files share.
-
-NAME = "Agora"
-BILLING = ("beta", "production")
-DASHBOARD = "/extensions/member_dashboard"
-
-
 # --- payroll.py ---
 # The salaries: paid once a month, a batch at a time.
 
 # Everyone is paid at least once a month (Spain, Estatuto de los Trabajadores Art. 29.1). The month is the calendar's, in
 # the realm's time zone, and its salaries are paid from its first day.
 #
-# Not taken from a country: a department pays those it has money for and the others as soon as it has more, so a month
-# may end with someone unpaid. The next month starts anew: what was not paid of the month before is not paid by itself.
+# A department pays those it has money for and the others as soon as it has more, what is owed of an earlier month
+# first. A salary can be claimed for a year (Spain, Estatuto de los Trabajadores Art. 59), so after a year the realm stops
+# trying.
+#
+# Not taken from a country: who starts or leaves in the middle of a month is paid the whole month, and an old month is
+# paid at today's salary, the only one the realm keeps.
+#
+# Part of a salary may pay the employee's own overdue debts to the realm. A share always stays with them (Spain, Ley de
+# Enjuiciamiento Civil Art. 607, which takes 30 % of the first part above the minimum wage and nothing below it; the realm
+# knows no minimum wage, so the 30 % is of the whole salary).
 
 
 
-EVERY = 3600  # seconds between two batches
 BATCH = 100  # salaries a department pays at a time, so that thousands do not have to fit in one run
+MONTHS = 12  # besides the current one
 
 
 def start_payroll():
@@ -153,13 +276,31 @@ def start_payroll():
 
 @hook
 def pay_salaries(args):
-    """Every department pays this month's next batch: the realm skips those already paid."""
+    """Every department pays the next batch of each month it owes: the realm skips those already paid."""
     if realm.stage not in BILLING:
         return {"skipped": realm.stage}
-    month = realm.today[:7]
-    for d in DEPARTMENTS:
-        realm.effect("payroll_run", department=d["name"], period=month, limit=BATCH)
-    return {"month": month}
+    months = months_owed(since_billing(), realm.today)
+    for month, since, until in months:
+        for d in DEPARTMENTS:
+            realm.effect("payroll_run", department=d["name"], period=month, limit=BATCH, since=since, until=until,
+                         withhold=int(realm.setting("taxes.withhold_percent", 30) * PERCENT))
+    return {"months": [m[0] for m in months]}
+
+
+def months_owed(start, today):
+    """``(month, since, until)`` of each month from the date ``start`` to ``today``, the oldest first. The first one counts
+    from ``start``: whoever left before the realm paid salaries is owed none."""
+    first, last = number(start), number(today)
+    return [(date(m)[:7], start if m == first else date(m), date(m + 1))
+            for m in range(max(first, last - MONTHS), last + 1)]
+
+
+def number(day):
+    return int(day[:4]) * 12 + int(day[5:7]) - 1
+
+
+def date(month):
+    return "%04d-%02d-01" % (month // 12, month % 12 + 1)
 
 
 # --- billing.py ---
@@ -167,7 +308,7 @@ def pay_salaries(args):
 
 @hook
 def on_stage_change(args):
-    """Entering beta: every citizen gets a membership invoice and payroll starts."""
+    """Entering beta: every citizen gets a membership invoice and salaries and the follow-up of late payments start."""
     if args.get("stage") != "beta":
         return {"skipped": args.get("stage")}
     fee = realm.setting("fees.monthly_membership") or realm.setting("fees.registration", 0)
@@ -178,6 +319,7 @@ def on_stage_change(args):
                                     "your membership invoice (`%s %s`) in the *Invoices* section."
                                     % (fee, realm.currency))
     start_payroll()
+    start_collecting()
     return {"invoiced": billed}
 
 
@@ -203,6 +345,30 @@ def on_user_register(args):
     return {"stage": stage}
 
 
+# --- seats.py ---
+# How many of a department's seats must agree.
+
+def policy(department, seats=None):
+    """More than half of the ``seats`` (at first, those the department starts with), or all of them where it says so."""
+    n = seats or sum(p["headcount"] for p in department["positions"])
+    return {"m": n if department.get("unanimous") else n // 2 + 1, "n": n}
+
+
+@hook
+def on_seats_change(args):
+    """A department with more or fewer seats needs more or fewer votes: a majority is of all the seats there are. In
+    Spain and Germany too it moves with the size of the chamber (CE Art. 99, GG Art. 121). A department that voted a
+    rule of its own keeps it."""
+    now = args["policy"]
+    for d in DEPARTMENTS:
+        if d["name"] == args["department"] and args["seats"] > 0:
+            before = policy(d, args["before"])
+            if (now.get("m"), now.get("n")) == (before["m"], before["n"]) and now.get("threshold_of") != "cast":
+                realm.effect("department_set_policy", department=d["name"], quorum=now.get("quorum", 0),
+                             veto=now.get("veto", []), **policy(d, args["seats"]))
+    return {}
+
+
 # --- courts.py ---
 # The courts.
 
@@ -223,7 +389,8 @@ COURTS = [
 @hook
 def init(args):
     """Enforce the codex's registration policy, then create the departments and courts that do not exist yet.
-    A realm that already bills when this version is installed starts to pay its salaries now."""
+    A realm that already bills when this version is installed starts to pay its salaries and to
+    follow up its unpaid taxes now."""
     wanted = {"open_registration": realm.setting("onboarding.registration.open_registration", False)}
     if not realm.info.get("name"):
         wanted["name"] = NAME
@@ -232,13 +399,8 @@ def init(args):
     create_departments()
     if realm.stage in BILLING:
         start_payroll()
+        start_collecting()
     return {"codex": "agora"}
-
-
-def policy(department):
-    """How many of a department's seats must agree, worked out from the seats, so that it holds for 3 or for 200."""
-    n = sum(p["headcount"] for p in department["positions"])
-    return {"m": n if department.get("unanimous") else n // 2 + 1, "n": n}
 
 
 def create_departments():

@@ -10,7 +10,11 @@
     "init",
     "on_user_register",
     "on_stage_change",
-    "pay_salaries"
+    "pay_salaries",
+    "collect_taxes",
+    "on_invoice_paid",
+    "check_appointment",
+    "on_seats_change"
   ],
   "capabilities": [
     "user_list",
@@ -26,7 +30,12 @@
     "invoice_create",
     "notification_send",
     "payroll_run",
-    "codex_task_schedule"
+    "codex_task_schedule",
+    "invoice_due_list",
+    "invoice_refresh",
+    "invoice_surcharge",
+    "user_set_status",
+    "member_standing"
   ],
   "show_in_sidebar": false,
   "dependencies": [
@@ -104,6 +113,50 @@
       "default": 1.0,
       "min": 0,
       "advanced": true
+    },
+    {
+      "path": "membership.invoice_validity_days",
+      "label": "Days to pay",
+      "description": "Days from an invoice of a tax or fee to its due date.",
+      "type": "integer",
+      "default": 30,
+      "min": 15,
+      "max": 365,
+      "decided_by": "Parliament",
+      "advanced": true
+    },
+    {
+      "path": "taxes.surcharge_percent",
+      "label": "Surcharge on late payment (%)",
+      "description": "Added once to a tax or fee that is not paid by its due date. 0 adds none.",
+      "type": "number",
+      "default": 5,
+      "min": 0,
+      "max": 20,
+      "decided_by": "Parliament",
+      "advanced": true
+    },
+    {
+      "path": "taxes.suspend_after_days",
+      "label": "Days late before suspension",
+      "description": "Days after the due date until a member who has not paid loses the vote and new offices, until they pay. 0 suspends nobody.",
+      "type": "integer",
+      "default": 30,
+      "min": 0,
+      "max": 3650,
+      "decided_by": "Parliament",
+      "advanced": true
+    },
+    {
+      "path": "taxes.withhold_percent",
+      "label": "Share of a salary that pays debts (%)",
+      "description": "The most of a monthly salary that pays the employee's own overdue debts. 0 withholds nothing.",
+      "type": "number",
+      "default": 30,
+      "min": 0,
+      "max": 30,
+      "decided_by": "Parliament",
+      "advanced": true
     }
   ],
   "lifecycle": {
@@ -144,5 +197,10 @@
         }
       }
     ]
+  },
+  "taxes": {
+    "surcharge_percent": 5,
+    "suspend_after_days": 30,
+    "withhold_percent": 30
   }
 }
