@@ -22,3 +22,36 @@ jobs:
 
       - name: Run codex hook tests
         run: pip install pytest && REALM_BACKEND=../realms-gos/src/realm_backend pytest tests -q
+
+  # Agora on the real realm wasm and a real ledger, on PocketIC (tests/e2e).
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # The PocketIC server realms-gos tests its wasm on, and its sha256: bump them with its .github/workflows/ci-pr.yml.
+      POCKET_IC_URL: https://download.dfinity.systems/ic/719ff387aab462ce5759c4c20c30de959fe9538c/binaries/x86_64-linux/pocket-ic.gz
+      POCKET_IC_SHA256: a67b88175828b8250753ba2978480f02ff2d5ad791bec99c3abf61c74e145883
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Fetch the realm
+        run: git clone --depth 1 --no-recurse-submodules https://github.com/smart-social-contracts/realms-gos.git ../realms-gos
+
+      - name: Install the realm's toolchain
+        run: pip install -r ../realms-gos/requirements.txt pytest pocket-ic==3.1.2 cryptography cbor2
+
+      - name: Install PocketIC
+        run: |
+          curl -fsSL "$POCKET_IC_URL" -o "$RUNNER_TEMP/pocket-ic.gz"
+          echo "$POCKET_IC_SHA256  $RUNNER_TEMP/pocket-ic.gz" | sha256sum --check
+          gunzip "$RUNNER_TEMP/pocket-ic.gz"
+          chmod +x "$RUNNER_TEMP/pocket-ic"
+          echo "POCKET_IC_BIN=$RUNNER_TEMP/pocket-ic" >> "$GITHUB_ENV"
+
+      - name: Run the end-to-end tests
+        run: REALM_BACKEND=../realms-gos/src/realm_backend pytest tests/e2e -q
