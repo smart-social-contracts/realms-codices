@@ -5,8 +5,8 @@
 # 2. Unpaid by then, it takes one surcharge of 5 % (Spain, Ley General Tributaria Art. 28.2, whose 10 and 20 % for later
 #    payers are left out; Germany adds 1 % a month, Abgabenordnung § 240).
 # 3. Unpaid 30 days later, the member is suspended: no vote in the realm's votes and no new office, until they pay. The
-#    surcharge is part of the debt (Spain, Ley General Tributaria Art. 58.2), so one left unpaid does the same. A court's
-#    fine is not (Art. 58.3), and is the court's to enforce.
+#    surcharge is part of the debt (Spain, Ley General Tributaria Art. 58.2), so one left unpaid does the same. A
+#    penalty is not part of it (Art. 58.3, on tax penalties); a court's fine is the court's to enforce.
 # 4. If the realm pays them a salary, part of it pays the debt (see payroll.py).
 #
 # Step 3 is not taken from a country. In Spain only a final judgment takes the vote away (Ley Orgánica 5/1985, Art. 3), and
