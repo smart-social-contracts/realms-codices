@@ -9,7 +9,7 @@ on:
 env:
   # The realms-gos commit the codices run on; pinned like the one that checks the legislation (check-legislation.yml), and
   # bumped the same way: a codex that needs something new of the realm moves it here.
-  REALMS_GOS_COMMIT: e566367993b7028cf534788212ea9b42395f5fe2
+  REALMS_GOS_COMMIT: 414f17b038b9a594bc5b8c92001805915add975f
 
 jobs:
   test:
