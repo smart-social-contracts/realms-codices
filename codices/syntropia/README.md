@@ -52,13 +52,14 @@ yet: only the launch changes the stage, to `alpha`.
 - **One officer** does the everyday work, which the realm does not put to a vote: identity reviews, cases and
   verdicts, enforcement records, tax assessments, invoices, a citizen's details.
 - **A small city.** With one citizen, that citizen's yes decides at once. With a few, a proposal passes when all have
-  voted, or at the end of its window with the quorum met and more yes than no.
+  voted, or at the end of its window with more yes than no.
 
 ## Settings
 
-- The realm applies `governance` when the codex is installed in setup: `voting_window_days`, `quorum_percent` and
-  `approval_threshold` become the realm's voting rules, which the founder may still change before the launch. It also
-  applies the departments, policies, seats and courts of `seed`.
+- `init` creates the departments, policies, seats and courts of `seed`.
+- **Nothing applies `governance` yet**, neither the realm nor a hook: `quorum_percent` and `approval_threshold` are what the
+  city would like. A vote of the whole city lasts a week and passes with more yes than no votes, however few vote. The
+  founder before the launch, or a vote after it, sets a quorum with `governance_update`.
 - The hooks read `onboarding.registration.open_registration`, `fees`, `lifecycle.deposit_amount` and `deposit_label`,
   `membership.invoice_validity_days` and `quarter.max_population`.
 - `dashboard.public`, `lifecycle.critical_mass` and `go_live_target` are meant for the public dashboard, which does
