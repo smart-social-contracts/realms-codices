@@ -84,7 +84,7 @@ def package(codex, out_dir):
     path = pathlib.Path(out_dir) / f"{name}.tar"
     with tarfile.open(path, "w", format=tarfile.USTAR_FORMAT) as tar:
         for file in ("backend/hooks.py", "manifest.json"):
-            data = (root / file).read_bytes()
+            data = (root / file).read_bytes().replace(b"\r\n", b"\n")
             info = tarfile.TarInfo(f"{name}/{file}")
             info.size, info.mode = len(data), 0o644
             tar.addfile(info, io.BytesIO(data))
