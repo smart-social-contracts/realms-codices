@@ -148,6 +148,7 @@ today:
   decide for, as the founder does in setup. Agora ends that at the launch; otherwise any one member of Parliament could
   change the voting rules or revert the codex alone.
 - `init` makes `governance` the realm's voting rules: `voting_window_days`, `quorum_percent` and `approval_threshold`.
+  In a realm that has launched it proposes them instead, and the whole realm votes.
   A rule that the founder or a vote has set already stays, and the founder may change them before the launch. The realm
   does not read `governance` by itself, nor the policy that `seed` declares for Administration, the root department.
 - The hooks read `onboarding.registration.open_registration`, `fees`, `governance`, `taxes` and
@@ -176,8 +177,9 @@ agree in Congress, Civil Registry, Justice, Defense, Social Security and Infrast
 upgrade asks for more than half of their seats, all of them in Justice, unless a vote had set a rule. Departments the
 realm created itself stay as they are, also those where one person decides.
 
-From version 2 on, the codex remembers what it set. A later version changes the permissions, seats, salaries, majorities
-and voting rules that differ from the version before, except those the realm has changed by a vote. Nobody loses an
+From version 2 on, the codex remembers what it set. A later version changes the permissions, seats, salaries and
+majorities that differ from the version before, except those the realm has changed by a vote. Other voting rules take a
+vote of their own, which the codex opens when the version is installed. Nobody loses an
 office by it: a seat with more people in it than the new version gives it keeps its places, and one that is dropped but
 taken stays open. That is decided when the version is installed: later, a vote takes them away.
 

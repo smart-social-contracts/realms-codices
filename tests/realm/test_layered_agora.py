@@ -3,13 +3,15 @@
 import pathlib
 
 import fake_chain
+import kit
 import pytest
 import world
 from api import codex, federation, member_realms, orgs, setup
+from api.proposals import realm_rule
 from core import localtime
 from ggg import (Calendar, CodexMemory, Court, Department, Fund, Invoice, InstallJob, Member, Membership, MembershipVote,
                  Position, Proposal, Realm, Token, User, UserProfile)
-from kit import call, denied, fire_timers, later, ok, rows
+from kit import call, denied, later, ok, rows
 from test_treasury import balance_reply, ledger_ok, payouts
 from test_installs import active_id, change_list, run_job
 
@@ -18,6 +20,7 @@ AGORA = {f"spain/{p.stem}": p.read_bytes() for p in sorted(FOLDER.glob("*.py"))}
 DAY, UNIT = 86400, 10**8
 PARLIAMENT = ("alice", "bob", "dana", "carla")
 MEMBERS = ("alice", "bob", "carla", "dana", "elena", "erin", "frank")
+fire_schedules = getattr(kit, "fire_schedules", kit.fire_timers)  # newer cores give each run a message of its own
 
 
 def install(chapters, who="ctl", **args):
@@ -75,7 +78,7 @@ def test_a_realm_gets_the_departments_courts_and_rules(realm):
 
 def tick():
     later(3600)
-    fire_timers()
+    fire_schedules()
     assert failures() == {}
 
 
@@ -242,7 +245,7 @@ def test_nobody_is_suspended_while_the_ledger_does_not_answer(realm):
     fake_chain.state["replies"][("realm-ledger", "icrc1_balance_of")] = Exception("the ledger is stopped")
     for _ in range(3):
         later(3600)
-        fire_timers()
+        fire_schedules()
     assert "did not answer" in str(failures()) and Member["erin"].status == "active"
     balance_reply(0)
     tick()
@@ -400,6 +403,18 @@ def test_a_new_version_changes_what_it_changes_and_keeps_what_the_realm_voted(re
     assert Department["Government"].policy["n"] == 7 and Department["Government"].policy["m"] == 4
     assert "codex.revert" not in UserProfile["parliament.speaker"].allowed_to
     assert "codex.revert" not in UserProfile["parliament.representative"].allowed_to
+
+
+def test_a_new_version_asks_the_realm_for_other_voting_rules(realm):
+    assert installs(edited("organization", 'voting_quorum = pct("20")', 'voting_quorum = pct("30")'), MEMBERS) == ""
+    assert failures() == {} and realm_rule()["quorum"] == 20 * 10**6
+    (asked,) = [p for p in rows(Proposal) if p.title == "How the votes of the whole realm are counted"]
+    assert asked.status == "voting" and asked.department.is_root
+    assert asked.action == {"op": "governance_update", "args": {"voting_quorum": 30 * 10**6}}
+    for name in MEMBERS:
+        if asked.status == "voting":
+            ok("proposal_vote", name, proposal=asked.id, choice="yes")
+    assert asked.status == "executed" and realm_rule()["quorum"] == 30 * 10**6
 
 
 def test_a_new_version_takes_away_free_seats_and_nobodys_office(realm):

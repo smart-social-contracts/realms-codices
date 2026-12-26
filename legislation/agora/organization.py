@@ -10,9 +10,9 @@ from realms.legislation import above, pct
 
 class Organization(above("organization")):
     # What this chapter does as the realm, instead of proposing it, and what it reads of it.
-    acts = ["realm_configure", "governance_update", "department_create", "department_edit", "department_set_policy",
-            "fund_create", "profile_create", "profile_edit", "position_create", "position_edit", "position_close",
-            "court_create", "codex_remember", "codex_facts", "department_get"]
+    acts = ["realm_configure", "governance_update", "proposal_create", "department_create", "department_edit",
+            "department_set_policy", "fund_create", "profile_create", "profile_edit", "position_create",
+            "position_edit", "position_close", "court_create", "codex_remember", "codex_facts", "department_get"]
 
     # A vote of the whole realm passes with more yes than no votes (Switzerland, Federal Constitution Art. 142(1)). Not
     # taken from a country: that it lasts a week, and that a fifth of the members must vote (Italy asks for half of them
@@ -321,11 +321,18 @@ class Organization(above("organization")):
                 "voting_threshold": self.voting_threshold}
 
     def _voting_rules(self, now, left):
-        """Set the rules that are as the last version ``left`` them, or, at first, that nobody has set."""
+        """Set the rules that are as the last version ``left`` them, or, at first, that nobody has set. The founder's
+        choice of Agora sets them in setup. After the launch they take a vote of their own, beside the one on the new
+        version: the rules of a people's vote change by that vote."""
         rules = self._rules()
         change = {k: rules[k] for k in rules if now.get(k) == left.get(k) and rules[k] != left.get(k)}
-        if change:
+        if change and Realm.get("1").status == "setup":
             self.ggg.governance_update(**change)
+        elif change:
+            self.ggg.proposal_create(title="How the votes of the whole realm are counted",
+                                     description="What this version of Agora proposes for a vote of the whole realm. Until "
+                                                 "the realm accepts it, the rules it has now stay.",
+                                     action={"op": "governance_update", "args": change})
 
     def _key(self, d, title):
         return d["name"].lower() + "." + title
