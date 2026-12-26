@@ -67,15 +67,18 @@ jobs:
           set -euo pipefail
           releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
           ! grep -qxF "$TAG" <<< "$releases" || { echo "::error::a release $TAG exists already"; exit 1; }
-          {
-            echo "The codices at $GITHUB_SHA, tested in $RUN_URL:"
-            for hooks in codices/*/backend/hooks.py; do
-              codex=${hooks%/backend/hooks.py}; echo "- ${codex#codices/} $(jq -r .version "$codex/manifest.json")"
-            done
-          } > notes.md
-          name=realms-codices-$TAG
-          git archive --format=tar.gz --prefix="$name/" -o "$name.tar.gz" HEAD
-          { sha256sum "$name.tar.gz"; echo "$(git archive --format=tar --prefix="$name/" HEAD | sha256sum | cut -d' ' -f1)  $name.tar.gz (tar)"; } > "checksums-$TAG.txt"
+          sums() { sha256sum "$1"; echo "$(gzip -dc "$1" | sha256sum | cut -d' ' -f1)  $1 (tar)"; }
+          git archive --format=tar.gz --prefix="realms-codices-$TAG/" -o "realms-codices-$TAG.tar.gz" HEAD
+          sums "realms-codices-$TAG.tar.gz" > "checksums-$TAG.txt"
+          echo "The codices at $GITHUB_SHA, tested in $RUN_URL:" > notes.md
+          for hooks in codices/*/backend/hooks.py; do
+            codex=${hooks%/backend/hooks.py}; version=$(jq -r .version "$codex/manifest.json")
+            package=${codex#codices/}-$version
+            tar --format=ustar --sort=name --mtime="@$(git log -1 --format=%ct)" --owner=0 --group=0 --numeric-owner \
+              --mode=644 --transform "s|^|$package/|" -C "$codex" -c manifest.json backend/hooks.py | gzip -n > "$package.tar.gz"
+            sums "$package.tar.gz" >> "checksums-$TAG.txt"
+            echo "- ${codex#codices/} $version: \`$package.tar.gz\`" >> notes.md
+          done
           gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Codices $TAG" --notes-file notes.md \
-            "$name.tar.gz" "checksums-$TAG.txt"
+            ./*.tar.gz "checksums-$TAG.txt"
           echo "Drafted $TAG. Sign and publish it: scripts/sign-release.sh $GITHUB_REPOSITORY $TAG" >> "$GITHUB_STEP_SUMMARY"
