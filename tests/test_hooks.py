@@ -16,6 +16,7 @@ BACKEND = pathlib.Path(os.environ.get("REALM_BACKEND", ROOT.parent / "src" / "re
 SDK = {}
 exec((BACKEND / "core" / "sdk.py").read_text(), SDK)
 USERS = [{"id": "alice", "status": "active", "profiles": ["member"]},
+         {"id": "gone", "status": "inactive", "profiles": ["member"]},
          {"id": "founder", "status": "active", "profiles": ["member", "admin"]}]
 READS = {"user_list": lambda count=100, **window: {"users": USERS[window.get("from", 1) - 1:], "next": None},
          "department_list": {"departments": [{"id": "Administration"}], "next": None},
@@ -32,20 +33,24 @@ def hooks(codex):
     exec(SDK["SOURCE"], sdk.__dict__)
     sys.modules["ggg_sdk"] = sdk
     space = {}
-    exec((ROOT / "codices" / codex / "backend" / "hooks.py").read_text(), space)
+    path = ROOT / "codices" / codex / "backend" / "hooks.py"
+    exec(compile(path.read_text(), str(path), "exec"), space)
     return space
 
 
+def manifest(codex):
+    return json.loads((ROOT / "codices" / codex / "manifest.json").read_text())
+
+
 def run(codex, fn, args=None, memory=None, voting=None, **realm):
-    manifest = json.loads((ROOT / "codices" / codex / "manifest.json").read_text())
-    space = hooks(codex)
+    declared, space = manifest(codex), hooks(codex)
     info = {"name": "", "status": "alpha", "accounting_currency": "REALM", "accounting_currency_decimals": 8,
             "is_capital": True, "open_registration": False, **realm}
-    out = space[fn](args or {}, {"config": manifest, "now": 1_790_000_000, "today": "2026-09-21",
+    out = space[fn](args or {}, {"config": declared, "now": 1_790_000_000, "today": "2026-09-21",
                                   "realm": info, "memory": memory or {}, "voting": voting or {"voting_window": 604800}})
     assert out["ok"], out
-    assert {op for op, _ in out["effects"]} <= set(manifest["capabilities"])
-    assert set(manifest["hooks"]) <= set(space)
+    assert {op for op, _ in out["effects"]} <= set(declared["capabilities"])
+    assert set(declared["hooks"]) <= set(space)
     return out["result"], out["effects"]
 
 
@@ -83,7 +88,7 @@ def test_agora_works_out_how_many_must_agree_from_the_seats():
 
 def test_agora_init_creates_only_the_departments_that_do_not_exist(monkeypatch):
     """It runs again on every install: a department's name is its key, and the realm refuses a second one."""
-    existing(monkeypatch, space_of())
+    existing(monkeypatch)
     assert updated(economy()) == []
     made = [{"id": "Administration"}, {"id": "Parliament"}]
     monkeypatch.setitem(READS, "department_list", {"departments": made, "next": None})
@@ -123,7 +128,7 @@ def test_agora_beta_starts_the_billing_the_payroll_and_the_follow_up():
 
 
 def test_agora_bills_members_but_not_admins():
-    result, effects = run("agora", "bill_beta", memory={"billing": {"next": 1, "last": 2}}, status="beta")
+    result, effects = run("agora", "bill_beta", memory={"billing": {"next": 1, "last": 3}}, status="beta")
     assert result == {"more": False}
     assert ops(effects) == ["codex_remember", "invoice_create", "notification_send"]
     assert effects[1][1]["payer"] == effects[2][1]["recipient"] == "User:alice"
@@ -355,18 +360,19 @@ def test_agora_sets_its_voting_rules_and_leaves_those_the_realm_voted():
     assert set_by(memory={"voting": RULES}, voting=RULES) == []
 
 
-def existing(monkeypatch, space, change=lambda positions: None, policy=None, lacking=()):
+def existing(monkeypatch, change=lambda positions: None, policy=None, lacking=()):
     """A realm with Agora's departments as this version makes them, but for ``change`` to Economy's seats, its ``policy``
     and the permissions its seats are ``lacking``."""
+    space = hooks("agora")
     made = {d["name"]: d for d in space["DEPARTMENTS"]}
 
     def department(department):
         if department == "Administration":
             return READS_AT_START["department_get"]
         d = made[department]
-        rows = [{"id": space["seat_of"](d["name"], p["title"]), "title": p["title"], "headcount": p["headcount"],
+        rows = [{"id": space["key"](d["name"], p["title"]), "title": p["title"], "headcount": p["headcount"],
                  "salary": p["salary"] * 100_000_000, "status": "open", "filled": 1,
-                 "profile": space["seat_of"](d["name"], p["title"])} for p in d["positions"]]
+                 "profile": space["key"](d["name"], p["title"])} for p in d["positions"]]
         rule = space["policy"](d)
         if department == "Economy":
             change(rows)
@@ -393,44 +399,51 @@ def updated(memory):
             if e[0] != "codex_remember" and e != VOTES]
 
 
-def space_of():
-    from_sdk = hooks("agora")
-    return {**from_sdk, "seat_of": sys.modules["ggg_sdk"].key}
-
-
 def test_a_new_agora_gives_and_takes_the_permissions_it_changes_and_no_other(monkeypatch):
-    now = next(d for d in space_of()["DEPARTMENTS"] if d["name"] == "Economy")["permissions"]
+    now = next(d for d in hooks("agora")["DEPARTMENTS"] if d["name"] == "Economy")["permissions"]
     same = economy()
     before = economy(permissions=[p for p in now if p != "tax.assess"] + ["old.power"])
     # The realm took land.assess away from Economy by a vote of its own: it stays away.
-    existing(monkeypatch, space_of(), lacking=("tax.assess", "land.assess"))
+    existing(monkeypatch, lacking=("tax.assess", "land.assess"))
     assert updated(same) == []
     effects = updated(before)
     assert [(op, a["profile"]) for op, a in effects] == [("profile_edit", "economy.treasurer"),
                                                          ("profile_edit", "economy.tax_officer")]
     assert set(effects[0][1]["allowed_to"]) == set(now) - {"land.assess"}
     assert set(updated({})[0][1]["allowed_to"]) == set(now)  # older than the memory: it gets all it lacks
+    existing(monkeypatch, lambda rows: rows[1].update(profile="realm.auditor"), lacking=("tax.assess",))
+    assert [a["profile"] for _, a in updated(before)] == ["economy.treasurer"]  # the realm gave the other seat its own
 
 
-def test_a_new_agora_changes_the_seats_that_the_realm_did_not(monkeypatch):
+FOUR_OFFICERS = [["position_edit", {"position": "economy.tax_officer", "headcount": 4}],
+                 ["department_set_policy", {"department": "Economy", "quorum": 0, "veto": [], "m": 3, "n": 5}]]
+
+
+@pytest.mark.parametrize("before, now, filled, rule, changes", [
+    (2, 2, 1, {"m": 2, "n": 3}, FOUR_OFFICERS),
+    (2, 3, 1, {"m": 3, "n": 4}, []),  # the realm voted three
+    (6, 6, 4, {"m": 4, "n": 7}, FOUR_OFFICERS),
+    (6, 6, 5, {"m": 4, "n": 7}, []),  # nobody loses an office by it
+])
+def test_a_new_agora_changes_the_seats_that_the_realm_did_not(monkeypatch, before, now, filled, rule, changes):
     seats = economy()["departments"]["Economy"]["seats"]
-    fewer = {**seats, "tax_officer": {**seats["tax_officer"], "headcount": 2}}
-    before = economy(seats=fewer)
+    was = economy(seats={**seats, "tax_officer": {**seats["tax_officer"], "headcount": before}})
+    existing(monkeypatch, lambda rows: rows[1].update(headcount=now, filled=filled), rule)
+    assert updated(was) == changes
 
-    def two(rows):
-        rows[1]["headcount"] = 2
-    existing(monkeypatch, space_of(), two, {"m": 2, "n": 3})
-    assert updated(before) == [["position_edit", {"position": "economy.tax_officer", "headcount": 4}],
-                               ["department_set_policy", {"department": "Economy", "quorum": 0, "veto": [], "m": 3, "n": 5}]]
 
-    def three(rows):
-        rows[1]["headcount"] = 3
-    existing(monkeypatch, space_of(), three, {"m": 3, "n": 4})
-    assert updated(before) == []  # the realm voted three
-    gone = economy(seats={**seats, "clerk": {"headcount": 1, "salary": 1}})
-    existing(monkeypatch, space_of(), lambda rows: rows.append({**rows[0], "id": "economy.clerk", "headcount": 1, "filled": 0}),
+def test_a_new_agora_closes_the_seats_it_dropped_and_creates_those_it_adds(monkeypatch):
+    now = economy()["departments"]["Economy"]
+    gone = economy(seats={**now["seats"], "clerk": {"headcount": 1, "salary": 1}})
+    existing(monkeypatch, lambda rows: rows.append({**rows[0], "id": "economy.clerk", "headcount": 1, "filled": 0}),
              {"m": 4, "n": 6})
-    assert [op for op, _ in updated(gone)] == ["position_close", "department_set_policy"]
+    assert ops(updated(gone)) == ["position_close", "department_set_policy"]
+    existing(monkeypatch, lambda rows: rows.pop(), {"m": 2, "n": 2})
+    profile, position, rule = updated(economy(seats={"treasurer": now["seats"]["treasurer"]}))
+    assert profile == ["profile_create", {"profile": "economy.tax_officer", "allowed_to": now["permissions"]}]
+    assert position == ["position_create", {"department": "Economy", "position": "economy.tax_officer", "title": "tax_officer",
+                                            "profile": "economy.tax_officer", **now["seats"]["tax_officer"]}]
+    assert rule == FOUR_OFFICERS[1]
 
 
 def version_1(monkeypatch, justice=None, registry=None):
@@ -464,14 +477,18 @@ def test_nobody_decides_alone_in_a_department_of_version_1_after_the_upgrade(mon
     assert rules_set(memory={"departments": left}) == {}  # a later upgrade: Congress voted 1 of 1 since
 
 
+@pytest.mark.parametrize("name, effects", [("", [["realm_configure", {"name": "Dominion"}]]), ("Neo City", [])])
+def test_dominion_names_only_a_realm_without_a_name(name, effects):
+    assert run("dominion", "init", name=name) == ({"codex": "dominion"}, effects)
+
+
 def test_dominion_invoices_in_its_own_currency():
     _, ((op, invoice), _) = run("dominion", "on_user_register", {"user": "bob"})
     assert (op, invoice["symbol"], invoice["amount"]) == ("invoice_create", "DOM", 100_000_000)
 
 
 def test_dominion_sends_no_one_to_an_extension_it_does_not_install():
-    manifest = json.loads((ROOT / "codices" / "dominion" / "manifest.json").read_text())
-    assert "passport_verification" not in manifest.get("dependencies", [])
+    assert "passport_verification" not in manifest("dominion").get("dependencies", [])
     _, (_, (op, notice)) = run("dominion", "on_user_register", {"user": "bob"})
     asked, optional = notice["body"].split("\n\n")
     assert op == "notification_send" and "registration invoice" in asked and "Passport" not in asked
@@ -480,9 +497,9 @@ def test_dominion_sends_no_one_to_an_extension_it_does_not_install():
 
 def test_syntropia_onboarding_needs_no_outside_verifier():
     """Every step a citizen is asked to take works with the realm alone; a ZK passport verifier is optional."""
-    manifest = json.loads((ROOT / "codices" / "syntropia" / "manifest.json").read_text())
-    assert "passport_verification" not in manifest["dependencies"]
-    assert not {"passport_zk", "passport_verified"} & set(manifest["onboarding"]["identity_requirements"])
+    declared = manifest("syntropia")
+    assert "passport_verification" not in declared["dependencies"]
+    assert not {"passport_zk", "passport_verified"} & set(declared["onboarding"]["identity_requirements"])
     _, (_, (op, notice)) = run("syntropia", "on_user_register", {"user": "bob"})
     steps = notice["body"].split("\n\n")[1]
     assert op == "notification_send" and "Pay your deposit" in steps and "Passport" not in steps
@@ -493,6 +510,7 @@ def test_syntropia_init_keeps_registration_by_invitation():
     assert effects[0] == ["realm_configure", {"open_registration": False, "name": "Syntropia"}]
     _, effects = run("syntropia", "init", name="Neo City", open_registration=True)
     assert effects[0] == ["realm_configure", {"open_registration": False}]
+    assert "realm_configure" not in ops(run("syntropia", "init", name="Neo City")[1])
 
 
 def test_syntropia_deposit_identity_requests_and_quarters():
@@ -501,7 +519,7 @@ def test_syntropia_deposit_identity_requests_and_quarters():
     _, effects = run("syntropia", "on_stage_change", {"stage": "beta"})
     assert ops(effects)[:3] == ["department_set_policy", "codex_remember", "codex_task_schedule"]
     assert set(ops(effects)[3:]) == {"payroll_run"}
-    _, effects = run("syntropia", "bill_beta", memory={"billing": {"next": 1, "last": 2}}, status="beta")
+    _, effects = run("syntropia", "bill_beta", memory={"billing": {"next": 1, "last": 3}}, status="beta")
     assert [a["payer"] for op, a in effects if op == "invoice_create"] == ["User:alice"]
     assert [a["recipient"] for op, a in effects if op == "notification_send" and a["topic"] == "identity"] == [
         "User:alice", "User:founder"]
@@ -509,3 +527,11 @@ def test_syntropia_deposit_identity_requests_and_quarters():
     assert run("syntropia", "assign_quarter", {"user": "bob", "quarters": quarters})[0] == {"quarter": "south"}
     assert run("syntropia", "assign_quarter", {"user": "bob", "quarters": quarters, "preferred": "north"})[0] == {
         "quarter": "north"}
+
+
+@pytest.mark.parametrize("preferred, why", [("west", "ValueError: quarter 'west' is not among the active quarters"),
+                                            ("north", "ValueError: quarter 'north' is full (5/5)")])
+def test_syntropia_refuses_a_quarter_that_is_full_or_not_there(preferred, why):
+    asked = {"user": "bob", "quarters": [{"id": "north", "population": 5}], "preferred": preferred}
+    out = hooks("syntropia")["assign_quarter"](asked, {"config": {"quarter": {"max_population": 5}}})
+    assert out == {"ok": False, "error": why}
