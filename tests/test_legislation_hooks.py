@@ -8,15 +8,12 @@ runs the hooks after it): a call that starts the install job returns ``{"job": .
 switches the codex, the scheduled vote's at its ``effective_at``, also returns its ``codex``.
 """
 
-import os
-import pathlib
 import sys
 import types
 
 import pytest
+from test_hooks import BACKEND, ROOT
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-BACKEND = pathlib.Path(os.environ.get("REALM_BACKEND", ROOT.parent / "src" / "realm_backend"))
 sys.path.insert(0, str(BACKEND))
 
 from realms.legislation import Codex, Event  # noqa: E402

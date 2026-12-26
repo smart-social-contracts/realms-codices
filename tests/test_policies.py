@@ -3,22 +3,14 @@
 The realm's own tests (realms-gos tests/ggg/test_our_codices.py) launch each codex and check that the realm applies it.
 """
 
-import json
-import pathlib
-
 import pytest
-from test_hooks import hooks, run
+from test_hooks import hooks, manifest, run
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
 CODICES = ("agora", "dominion", "syntropia")
 SEEDED = ("agora", "syntropia")  # the codices that seed departments
 # Permissions whose calls the realm does not put to a department's vote, so that one seat would act alone: an invite
 # without a seat, and handing out profiles and roles.
 ALONE = {"invite.manage", "permission.grant", "role.assign", "role.revoke"}
-
-
-def manifest(codex):
-    return json.loads((ROOT / "codices" / codex / "manifest.json").read_text())
 
 
 def departments(codex):

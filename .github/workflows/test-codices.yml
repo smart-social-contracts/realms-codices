@@ -30,10 +30,13 @@ jobs:
           git -C ../realms-gos checkout -q FETCH_HEAD
 
       - name: Install what the realm's own tests need
-        run: pip install -r ../realms-gos/requirements.txt pytest cedarpy==4.12.2
+        run: pip install -r ../realms-gos/requirements.txt pytest pytest-cov cedarpy==4.12.2
 
       - name: Run the hooks, and the layered codices on the realm's code in process
-        run: REALM_BACKEND=../realms-gos/src/realm_backend pytest tests -q --ignore tests/e2e
+        # Coverage counts a file that no test loads, as 0 %, only in a folder named here.
+        run: |
+          REALM_BACKEND=../realms-gos/src/realm_backend pytest tests -q --ignore tests/e2e \
+            $(printf -- '--cov=%s ' codices/*/backend codices/common scripts) --cov-report=term-missing --cov-fail-under=95
 
   # Agora on the real realm wasm and a real ledger, on PocketIC (tests/e2e): the single-file one and the layered one.
   e2e:

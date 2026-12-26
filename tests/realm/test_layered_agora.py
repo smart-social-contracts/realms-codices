@@ -93,9 +93,17 @@ def bills(user, reason=None):
     return [i for i in rows(Invoice) if i.payer == "User:" + user and reason in (None, i.reason)]
 
 
-def seated():
+@pytest.fixture
+def seated(realm):
     seat("parliament.speaker", "alice")
     seat("parliament.representative", "bob", "dana", "carla")
+
+
+def vote(p, voters):
+    for name in voters:
+        if p.status == "voting":
+            ok("proposal_vote", name, proposal=p.id, choice="yes")
+    return p
 
 
 def voted(op, voters=PARLIAMENT, **args):
@@ -105,19 +113,13 @@ def voted(op, voters=PARLIAMENT, **args):
         p = Proposal[ok(op, voters[0], **args)["proposal"]]
     else:
         p = Proposal[ok("proposal_create", voters[0], title=op, action={"op": op, "args": args})["proposal"]]
-    for name in voters:
-        if p.status == "voting":
-            ok("proposal_vote", name, proposal=p.id, choice="yes")
-    return p
+    return vote(p, voters)
 
 
 def parliament(op, **args):
     """Parliament's vote for ``op``, also in the place of a department under it."""
     p = Proposal[ok("proposal_create", "alice", title=op, department="Parliament", action={"op": op, "args": args})["proposal"]]
-    for name in PARLIAMENT:
-        if p.status == "voting":
-            ok("proposal_vote", name, proposal=p.id, choice="yes")
-    return p
+    return vote(p, PARLIAMENT)
 
 
 def installs(chapters, voters, **args):
@@ -154,22 +156,15 @@ def test_the_fee_is_billed_once_each_month_a_batch_at_a_time(realm):
     assert len([i for i in rows(Invoice) if i.reason == "membership"]) == 2 * first
 
 
-def test_who_joins_a_realm_that_bills_pays_the_registration_and_no_fee_that_month(realm):
-    stage("beta")
+@pytest.mark.parametrize("joins_in, billed", [("beta", "registration"), ("alpha", "membership")])
+def test_who_joins_a_realm_that_bills_pays_the_registration_and_who_joined_before_the_fee_of_that_month(realm, joins_in, billed):
+    stage(joins_in)
     ok("invite_create", "ctl", profile="member", code="CODE-1")
     ok("realm_join", "newcomer", code="CODE-1")
+    stage("beta")
     for _ in range(3):
         tick()
-    assert [i.reason for i in bills("newcomer")] == ["registration"]
-
-
-def test_who_joined_before_the_realm_bills_pays_the_fee_of_that_month(realm):
-    ok("invite_create", "ctl", profile="member", code="CODE-1")
-    ok("realm_join", "newcomer", code="CODE-1")
-    stage("beta")
-    tick()
-    tick()
-    assert [i.reason for i in bills("newcomer")] == ["membership"]
+    assert [i.reason for i in bills("newcomer")] == [billed]
 
 
 def test_a_member_who_goes_while_the_fee_is_billed_costs_nobody_theirs(realm):
@@ -198,9 +193,8 @@ def surcharges():
     return [i for i in rows(Invoice) if i.reason.startswith("surcharge")]
 
 
-def test_a_late_payment_takes_one_surcharge_then_the_vote_until_it_is_paid(realm):
+def test_a_late_payment_takes_one_surcharge_then_the_vote_until_it_is_paid(seated):
     stage("beta")
-    seated()
     i = owe("erin", 1)
     tick()
     assert [b.amount for b in surcharges()] == [5 * UNIT] and Member["erin"].status == "active"
@@ -282,8 +276,7 @@ def test_old_debts_that_nobody_pays_do_not_hide_the_new_ones(realm):
 # ---- salaries
 
 
-def test_salaries_are_asked_for_each_month_owed(realm):
-    seated()
+def test_salaries_are_asked_for_each_month_owed(seated):
     stage("beta")
     tick()
     assert payouts() == []  # no money yet
@@ -314,9 +307,8 @@ def test_more_seats_raise_a_majority_and_a_rule_of_its_own_stays(realm):
     assert (majority("Parliament"), majority("Economy")) == ((6, 11), (6, 10)) and failures() == {}
 
 
-def test_fewer_seats_lower_no_majority(realm):
+def test_fewer_seats_lower_no_majority(seated):
     """Else a few people could take seats away until they decide alone."""
-    seated()
     voted("position_edit", MEMBERS, position="parliament.representative", headcount=3)
     voted("position_close", MEMBERS, position="economy.tax_officer")
     assert (majority("Parliament"), majority("Economy")) == ((4, 6), (3, 5)) and failures() == {}
@@ -335,8 +327,7 @@ def test_nobody_takes_the_only_seat_of_a_department_alone(realm):
 @pytest.mark.parametrize("rule", ({"m": 1, "n": 1}, {"m": 1, "n": 6}, {"m": 1, "n": 1, "quorum": 10**8}, {"m": 4, "n": 6, "threshold_of": "cast"},
                                   {"m": 4, "n": 5, "quorum": 2 * 10**7, "threshold_of": "cast"},
                                   {"m": 2, "n": 2 * 10**8 + 1}))
-def test_only_the_whole_realm_lets_one_person_decide_for_a_department(realm, department, rule):
-    seated()
+def test_only_the_whole_realm_lets_one_person_decide_for_a_department(seated, department, rule):
     was, asked = Department[department].policy, {"department": department, **rule}
     p = parliament("department_set_policy", **asked)
     assert p.status == "failed" and "only the whole realm may let one person decide" in str(p.result)
@@ -345,15 +336,13 @@ def test_only_the_whole_realm_lets_one_person_decide_for_a_department(realm, dep
     assert Department[department].policy["n"] == rule["n"] and failures() == {}
 
 
-def test_a_department_named_by_its_number_is_the_same_department(realm):
-    seated()
+def test_a_department_named_by_its_number_is_the_same_department(seated):
     number = Department["Justice"]._id
     assert Department[number].id == "Justice"
     assert parliament("department_set_policy", department=number, m=1, n=1).status == "failed" and majority("Justice") == (3, 3)
 
 
-def test_only_the_whole_realm_puts_one_person_above_a_department(realm):
-    seated()
+def test_only_the_whole_realm_puts_one_person_above_a_department(seated):
     for council, above in (("Council", "Parliament"), ("Cabinet", "Council")):  # a new department starts as 1 of 1
         assert parliament("department_create", department=council, parent=above).status == "executed"
     assert parliament("department_set_policy", department="Cabinet", m=2, n=3).status == "executed"
@@ -369,23 +358,20 @@ def test_only_the_whole_realm_puts_one_person_above_a_department(realm):
     assert voted("department_set_policy", MEMBERS, department="Council", m=1, n=1).status == "executed" and failures() == {}
 
 
-def test_a_department_deleted_does_not_come_back_with_one_person(realm):
-    seated()
+def test_a_department_deleted_does_not_come_back_with_one_person(seated):
     assert parliament("position_close", position="justice.judge").status == "executed"
     assert parliament("department_delete", department="Justice").status == "executed" and Department["Justice"] is None
     p = parliament("department_create", department="Justice", parent="Parliament")
     assert p.status == "failed" and "only the whole realm may create Justice" in str(p.result) and Department["Justice"] is None
 
 
-def test_a_new_department_that_stands_above_none_of_them_may_have_one_person(realm):
-    seated()
+def test_a_new_department_that_stands_above_none_of_them_may_have_one_person(seated):
     assert parliament("department_create", department="Archive", parent="Government").status == "executed"
     assert parliament("department_set_policy", department="Archive", m=1, n=2).status == "executed" and failures() == {}
 
 
 @pytest.mark.parametrize("rule", ({"m": 2, "n": 6}, {"m": 4, "n": 6, "quorum": 5 * 10**7, "threshold_of": "cast"}))
-def test_parliament_votes_a_rule_that_takes_more_than_one(realm, rule):
-    seated()
+def test_parliament_votes_a_rule_that_takes_more_than_one(seated, rule):
     p = parliament("department_set_policy", department="Parliament", **rule)
     assert p.status == "executed", p.result
 
@@ -411,10 +397,7 @@ def test_a_new_version_asks_the_realm_for_other_voting_rules(realm):
     (asked,) = [p for p in rows(Proposal) if p.title == "How the votes of the whole realm are counted"]
     assert asked.status == "voting" and asked.department.is_root
     assert asked.action == {"op": "governance_update", "args": {"voting_quorum": 30 * 10**6}}
-    for name in MEMBERS:
-        if asked.status == "voting":
-            ok("proposal_vote", name, proposal=asked.id, choice="yes")
-    assert asked.status == "executed" and realm_rule()["quorum"] == 30 * 10**6
+    assert vote(asked, MEMBERS).status == "executed" and realm_rule()["quorum"] == 30 * 10**6
 
 
 def test_a_new_version_takes_away_free_seats_and_nobodys_office(realm):
@@ -440,16 +423,14 @@ def test_a_department_that_nobody_gave_a_rule_gets_a_majority(realm):
 
 
 @pytest.mark.parametrize("number", ["days_to_pay", "surcharge", "suspend_after_days", "withhold"])
-def test_parliament_takes_no_number_away(realm, number):
+def test_parliament_takes_no_number_away(seated, number):
     """The chapters that read it would stop."""
-    seated()
     lines = AGORA["spain/finances"].decode().splitlines(keepends=True)
     fewer = "".join([line for line in lines if not line.startswith("    " + number)]).encode()
     assert "needs " + number in installs({"spain/finances": fewer}, PARLIAMENT, department="Parliament")
 
 
-def test_parliament_changes_the_numbers_within_their_limits(realm):
-    seated()
+def test_parliament_changes_the_numbers_within_their_limits(seated):
     assert installs(edited("finances", 'pct("5")', 'pct("8")'), PARLIAMENT, department="Parliament") == ""
     assert "surcharge is outside its limits" in installs(
         edited("finances", 'pct("5")', 'pct("21")'), PARLIAMENT, department="Parliament")
@@ -460,29 +441,25 @@ def test_parliament_changes_the_numbers_within_their_limits(realm):
 
 
 @pytest.mark.parametrize("chapter", ["organization", "membership", "payroll", "debts", "amendment"])
-def test_parliament_changes_no_other_chapter_and_the_whole_realm_does(realm, chapter):
-    seated()
+def test_parliament_changes_no_other_chapter_and_the_whole_realm_does(seated, chapter):
     changed = {f"spain/{chapter}": AGORA[f"spain/{chapter}"] + b"\n"}
     assert "takes a vote of the whole realm" in installs(changed, PARLIAMENT, department="Parliament")
     assert installs(changed, MEMBERS) == ""
 
 
-def test_parliament_cannot_add_a_chapter_beside_them(realm):
-    seated()
+def test_parliament_cannot_add_a_chapter_beside_them(seated):
     new = b"from realms.legislation import above\n\nclass Coup(above('coup')):\n    acts = ['user_set_status']\n"
     assert "takes a vote of the whole realm" in installs({"spain/coup": new}, PARLIAMENT, department="Parliament")
 
 
-def test_no_member_of_parliament_decides_alone_for_the_realm(realm):
-    seated()
+def test_no_member_of_parliament_decides_alone_for_the_realm(seated):
     for op, args in (("codex_install", change_list(edited("organization", "voting_days = 7", "voting_days = 1"),
                                                    realm="spain", replaces=active_id())),
                      ("governance_update", {"voting_window": 3600}), ("department_set_policy", {"department": "Administration", "m": 1, "n": 1})):
         assert Proposal[ok(op, "bob", **args)["proposal"]].status == "voting", op
 
 
-def test_another_department_changes_nothing(realm):
-    seated()
+def test_another_department_changes_nothing(seated):
     asked = change_list(edited("finances", 'pct("5")', 'pct("8")'), realm="spain", replaces=active_id())
     assert "does not handle codex.install" in denied("codex_install", "alice", department="Economy", **asked)
 
