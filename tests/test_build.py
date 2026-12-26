@@ -43,8 +43,8 @@ def test_what_a_realm_could_not_run_is_refused(tmp_path, monkeypatch, files, why
 
 def test_a_package_holds_what_a_realm_installs_in_the_same_bytes_on_any_machine(tmp_path, monkeypatch):
     (tmp_path / "town" / "backend").mkdir(parents=True)
-    (tmp_path / "town" / "manifest.json").write_text('{"version": "1.0.0"}\n')
-    (tmp_path / "town" / "backend" / "hooks.py").write_text("x = 1\n")
+    (tmp_path / "town" / "manifest.json").write_bytes(b'{"version": "1.0.0"}\r\n')
+    (tmp_path / "town" / "backend" / "hooks.py").write_bytes(b"x = 1\n")
     monkeypatch.setattr(tool, "CODICES", tmp_path)
     path = tool.package("town", tmp_path)
     with tarfile.open(path) as tar:
