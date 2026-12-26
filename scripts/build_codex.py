@@ -1,15 +1,22 @@
 """Join a codex's source files into the one file a realm takes.
 
     python scripts/build_codex.py agora
+    python scripts/build_codex.py --package <dir> agora
 
 A codex may keep its code in several files under ``codices/<id>/src/``, starting at ``codex.py``. A realm installs only
 ``backend/hooks.py``, so this writes that file: every source file ``codex.py`` reaches by its relative imports, each
 after the files it imports. ``tests/test_build.py`` fails when the two differ.
+
+``--package`` writes ``<dir>/<id>-<version>.tar`` instead, the package a release attaches: ``manifest.json`` and
+``backend/hooks.py``, the files a realm installs, in a folder of that name, the same bytes on any machine.
 """
 
 import ast
+import io
+import json
 import pathlib
 import sys
+import tarfile
 
 CODICES = pathlib.Path(__file__).resolve().parents[1] / "codices"
 SDK = "ggg_sdk"
@@ -70,6 +77,24 @@ def build(codex):
     return "\n\n".join([head, *parts])
 
 
+def package(codex, out_dir):
+    """Write the package of ``codex`` in ``out_dir``, with every header field fixed, and return its path."""
+    root = CODICES / codex
+    name = f"{codex}-{json.loads((root / 'manifest.json').read_bytes())['version']}"
+    path = pathlib.Path(out_dir) / f"{name}.tar"
+    with tarfile.open(path, "w", format=tarfile.USTAR_FORMAT) as tar:
+        for file in ("backend/hooks.py", "manifest.json"):
+            data = (root / file).read_bytes()
+            info = tarfile.TarInfo(f"{name}/{file}")
+            info.size, info.mode = len(data), 0o644
+            tar.addfile(info, io.BytesIO(data))
+    return path
+
+
 if __name__ == "__main__":
-    for name in sys.argv[1:]:
-        (CODICES / name / "backend" / "hooks.py").write_text(build(name), encoding="utf-8")
+    if sys.argv[1:2] == ["--package"]:
+        for name in sys.argv[3:]:
+            print(package(name, sys.argv[2]))
+    else:
+        for name in sys.argv[1:]:
+            (CODICES / name / "backend" / "hooks.py").write_text(build(name), encoding="utf-8")
