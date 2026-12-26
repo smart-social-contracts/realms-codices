@@ -580,11 +580,18 @@ def voting_rules():
 
 
 def set_voting_rules():
-    """Set the rules that are as the last version left them, or, at first, that nobody has set."""
+    """Set the rules that are as the last version left them, or, at first, that nobody has set. The founder's choice of
+    Agora sets them in setup. After the launch they take a vote of their own, beside the one on the new version: the rules
+    of a people's vote change by that vote."""
     left = realm.memory.get("voting") or {"voting_window": 7 * DAY}  # a realm starts with a week and no other rule
     change = {k: v for k, v in voting_rules().items() if realm.voting.get(k) == left.get(k) != v}
-    if change:
+    if change and realm.stage == "setup":
         realm.effect("governance_update", **change)
+    elif change:
+        realm.effect("proposal_create", title="How the votes of the whole realm are counted",
+                     description="What this version of Agora proposes for a vote of the whole realm. Until the realm "
+                                 "accepts it, the rules it has now stay.",
+                     action={"op": "governance_update", "args": change})
 
 
 def remember_version():

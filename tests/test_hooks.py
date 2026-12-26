@@ -339,9 +339,14 @@ RULES = {"voting_window": 604800, "voting_quorum": 20_000_000, "voting_threshold
 
 
 def test_agora_sets_its_voting_rules_and_leaves_those_the_realm_voted():
-    def set_by(**kw):
-        return [a for op, a in run("agora", "init", **kw)[1] if op == "governance_update"]
+    def set_by(status="setup", **kw):
+        effects = run("agora", "init", status=status, **kw)[1]
+        after = [a["action"]["args"] for op, a in effects if op == "proposal_create"]
+        now = [a for op, a in effects if op == "governance_update"]
+        assert not (now if status != "setup" else after)  # after the launch only a vote changes them
+        return now + after
 
+    assert set_by() == set_by(status="alpha")
     assert set_by() == [{"voting_quorum": 20_000_000, "voting_threshold": 50_000_000}]
     assert set_by(voting={"voting_window": 180, "voting_quorum": 30_000_000}) == [{"voting_threshold": 50_000_000}]
     older = {"voting": {**RULES, "voting_quorum": 10_000_000}}  # what the version before set

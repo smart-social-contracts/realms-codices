@@ -306,4 +306,15 @@ def test_a_new_version_changes_the_departments_and_keeps_what_the_realm_voted(ne
     assert (int(seats["tax_officer"]["headcount"]), int(seats["treasurer"]["salary"])) == (6, 1)
     assert (economy["department"]["policy"]["m"], economy["department"]["policy"]["n"]) == (4, 7)
     given = realm.read("profile_get", profile="economy.treasurer")["allowed_to"]
-    assert "contract.terminate" in given and "transfer.delete" not in given and rules() == "30000000"
+    assert "contract.terminate" in given and "transfer.delete" not in given
+
+    # How the votes of the whole realm are counted changes by a vote of its own, which the realm asks for.
+    assert rules() == "20000000"
+    counting = "How the votes of the whole realm are counted"
+    (asked,) = [p for p in realm.read("proposal_list", status="voting")["proposals"] if p["title"] == counting]
+    asked = realm.read("proposal_get", proposal=asked["id"])["proposal"]
+    assert asked["action"] == {"op": "governance_update", "args": {"voting_quorum": 30_000_000}}
+    for name in [*OFFICERS, "carl", "ada", "founder"]:
+        if realm.read("proposal_get", proposal=asked["id"])["proposal"]["status"] == "voting":
+            realm.ok("proposal_vote", name, proposal=asked["id"], choice="yes")
+    assert rules() == "30000000" and healthy(realm)
