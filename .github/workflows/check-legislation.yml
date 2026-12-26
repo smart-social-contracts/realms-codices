@@ -9,7 +9,7 @@ env:
   # The realms-gos commit whose `realms` CLI checks this tree. It is pinned because the branch it comes from moves,
   # and goes away when it merges into main. To bump it, open a pull request here that changes this line to the
   # realms-gos commit you want, after that commit has the rules the tree needs; this check then runs with it.
-  REALMS_GOS_COMMIT: 414f17b038b9a594bc5b8c92001805915add975f
+  REALMS_GOS_COMMIT: 766c011395bb18462e5bd6ea101b19419165faad
 
 permissions:
   contents: read

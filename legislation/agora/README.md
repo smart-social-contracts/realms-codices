@@ -28,6 +28,8 @@ More than half of a department's seats, and all of them in Justice, as in the
 - **It is never one person,** unless the whole realm votes so, nor may one person decide for a department above. A
   department with a single seat, or with too few people for its majority, decides nothing: the one above it does, and for
   Parliament that is the whole realm. Parliament may still create other departments, where one person may decide.
+  What counts is the seats: Parliament chooses who sits in them, which may also be an AI agent that a member supervises,
+  and the agent's vote counts as one more.
 - **A rule that the realm voted stays,** whatever happens to the seats and salaries, also in a new version.
 
 ## Who does not pay
