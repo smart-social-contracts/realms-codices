@@ -85,6 +85,8 @@ def give(realm, fund, amount):
 def enter(realm, stage):
     realm.vote("Parliament", PARLIAMENT, "realm_stage_set", stage=stage, department="Parliament")
     assert realm.stage() == stage
+    for _ in range(20):  # the realm bills the members right after the vote, in messages of its own
+        realm.canister.pic.tick()
 
 
 def invoices(realm, name, reason=None):
