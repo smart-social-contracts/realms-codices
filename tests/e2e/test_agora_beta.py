@@ -85,6 +85,8 @@ def give(realm, fund, amount):
 def enter(realm, stage):
     realm.vote("Parliament", PARLIAMENT, "realm_stage_set", stage=stage, department="Parliament")
     assert realm.stage() == stage
+    for _ in range(20):  # the realm bills the members right after the vote, in messages of its own
+        realm.canister.pic.tick()
 
 
 def invoices(realm, name, reason=None):
@@ -249,13 +251,13 @@ def test_a_department_pays_those_it_has_money_for_and_the_others_when_it_has_mor
 
     give(realm, "DEPT-JUSTICE", 230 * wage)
     batches = []
-    for _ in range(4):
+    for _ in range(6):
         hours(realm, 1)
         batches.append(judges_paid(realm, judges))
-    assert batches == [100, 200, 230, 230] and realm.funds()["DEPT-JUSTICE"] == 0
+    assert batches == [50, 100, 150, 200, 230, 230] and realm.funds()["DEPT-JUSTICE"] == 0
 
     give(realm, "DEPT-JUSTICE", 300 * wage)
-    hours(realm, 4)
+    hours(realm, 5)
     assert judges_paid(realm, judges) == 451 and realm.funds()["DEPT-JUSTICE"] == 79 * wage
     assert {realm.ledger.balance(j) for j in judges} == {5000 * UNIT}  # each of them once
 

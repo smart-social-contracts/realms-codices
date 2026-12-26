@@ -17,7 +17,7 @@ SDK = {}
 exec((BACKEND / "core" / "sdk.py").read_text(), SDK)
 USERS = [{"id": "alice", "status": "active", "profiles": ["member"]},
          {"id": "founder", "status": "active", "profiles": ["member", "admin"]}]
-READS = {"user_list": {"users": USERS, "next": None},
+READS = {"user_list": lambda count=100, **window: {"users": USERS[window.get("from", 1) - 1:], "next": None},
          "department_list": {"departments": [{"id": "Administration"}], "next": None},
          "department_get": {"department": {"policy": {"m": 1, "n": 1, "quorum": 0, "veto": []}}, "positions": []}}
 
@@ -91,11 +91,67 @@ def test_agora_init_creates_only_the_departments_that_do_not_exist(monkeypatch):
     assert [a["department"] for op, a in effects if op == "department_create"] == ["Government", "Economy", "Justice"]
 
 
-def test_agora_beta_bills_members_but_not_admins_and_starts_the_payroll():
-    result, effects = run("agora", "on_stage_change", {"stage": "beta"})
-    assert result == {"invoiced": 1}
-    assert effects[-2:] == [["codex_task_schedule", {"hook": h, "every": 3600}] for h in ("pay_salaries", "collect_taxes")]
+def members_list(*rows):
+    """What ``user_list`` answers for ``rows``, each a place in the list and an id: pages by place, as the realm's."""
+    def user_list(count=100, **window):
+        there = [(place, who) for place, who in rows if place >= window.get("from", 1)]
+        page, rest = there[:count], there[count:]
+        return {"users": [{"id": who, "status": "active", "profiles": ["member"]} for _, who in page],
+                "next": page[-1][0] + 1 if rest else None}
+    return user_list
+
+
+def billed_in_turns(codex, places):
+    """Run ``bill_beta`` until it says there is no more: who each run billed."""
+    turns, memory, more = [], {"billing": places, "kept": 1}, True
+    while more:
+        result, effects = run(codex, "bill_beta", memory=memory, status="beta")
+        more, memory = result["more"], next(a["memory"] for op, a in effects if op == "codex_remember")
+        assert memory["kept"] == 1  # what else the codex remembers stays
+        turns.append([a["payer"][len("User:"):] for op, a in effects if op == "invoice_create"])
+        assert len(turns) < 50
+    assert run(codex, "bill_beta", memory=memory, status="beta") == ({"more": False}, [])
+    return turns
+
+
+def test_agora_beta_starts_the_billing_the_payroll_and_the_follow_up():
+    _, effects = run("agora", "on_stage_change", {"stage": "beta"}, memory={"voting": {}})
+    assert ops(effects) == ["department_set_policy", "codex_remember"] + 3 * ["codex_task_schedule"]
+    assert [a for op, a in effects if op == "codex_task_schedule"] == [
+        {"hook": h, "every": 3600} for h in ("bill_beta", "pay_salaries", "collect_taxes")]
     assert run("agora", "on_stage_change", {"stage": "production"})[1] == [VOTES]
+
+
+def test_agora_bills_members_but_not_admins():
+    result, effects = run("agora", "bill_beta", memory={"billing": {"next": 1, "last": 2}}, status="beta")
+    assert result == {"more": False}
+    assert ops(effects) == ["codex_remember", "invoice_create", "notification_send"]
+    assert effects[1][1]["payer"] == effects[2][1]["recipient"] == "User:alice"
+
+
+@pytest.mark.parametrize("codex", ["agora", "syntropia"])
+@pytest.mark.parametrize("size", [1, 2, 3, 99, 100, 101, 250, 1000])
+def test_beta_bills_every_member_once_a_page_at_a_time(codex, size, monkeypatch):
+    rows = [(place, "m%d" % place) for place in range(1, size + 1)]
+    monkeypatch.setitem(READS, "user_list", members_list(*rows))
+    _, effects = run(codex, "on_stage_change", {"stage": "beta"})
+    places = next(a["memory"]["billing"] for op, a in effects if op == "codex_remember")
+    assert places == {"next": 1, "last": size}
+    turns = billed_in_turns(codex, places)
+    assert [who for turn in turns for who in turn] == [who for _, who in rows]
+    assert max(map(len, turns)) <= 100
+
+
+@pytest.mark.parametrize("codex", ["agora", "syntropia"])
+def test_who_joins_after_beta_is_not_billed_for_it(codex, monkeypatch):
+    """They got the invoice of who joins. Some of the places before them are of members who left."""
+    before = [(place, "old%d" % place) for place in range(1, 181) if place % 3]
+    monkeypatch.setitem(READS, "user_list", members_list(*before))
+    _, effects = run(codex, "on_stage_change", {"stage": "beta"})
+    places = next(a["memory"]["billing"] for op, a in effects if op == "codex_remember")
+    after = [(place, "new%d" % place) for place in range(181, 400)]
+    monkeypatch.setitem(READS, "user_list", members_list(*before, *after))
+    assert [who for turn in billed_in_turns(codex, places) for who in turn] == [who for _, who in before]
 
 
 VOTES = ["department_set_policy", {"department": "Administration", "m": 2, "n": 2}]
@@ -129,7 +185,7 @@ def test_agora_pays_what_it_owes_of_each_month_the_oldest_first(monkeypatch):
     assert [(a["period"], a["since"], a["until"]) for _, a in effects[::4]] == [
         ("2026-07", "2026-07-15", "2026-08-01"), ("2026-08", "2026-08-01", "2026-09-01"),
         ("2026-09", "2026-09-01", "2026-10-01")]
-    assert all((op, a["limit"], a["withhold"]) == ("payroll_run", 100, 30_000_000) for op, a in effects)
+    assert all((op, a["limit"], a["withhold"]) == ("payroll_run", 50, 30_000_000) for op, a in effects)
     assert effects[0][1]["kinds"] == ["membership", "registration", "TaxDeclaration", "surcharge"]  # and no court's fine
     assert run("agora", "pay_salaries", status="alpha")[1] == []
     assert run("agora", "pay_salaries", status="beta")[0] == {"months": ["2026-09"]}  # no date kept: from now on
@@ -437,8 +493,13 @@ def test_syntropia_init_keeps_registration_by_invitation():
 def test_syntropia_deposit_identity_requests_and_quarters():
     _, effects = run("syntropia", "on_user_register", {"user": "bob"})
     assert effects[0][1]["amount"] == 1_000_000
-    result, _ = run("syntropia", "on_stage_change", {"stage": "beta"})
-    assert result == {"invoiced": 1, "identity_requests": 2}
+    _, effects = run("syntropia", "on_stage_change", {"stage": "beta"})
+    assert ops(effects)[:3] == ["department_set_policy", "codex_remember", "codex_task_schedule"]
+    assert set(ops(effects)[3:]) == {"payroll_run"}
+    _, effects = run("syntropia", "bill_beta", memory={"billing": {"next": 1, "last": 2}}, status="beta")
+    assert [a["payer"] for op, a in effects if op == "invoice_create"] == ["User:alice"]
+    assert [a["recipient"] for op, a in effects if op == "notification_send" and a["topic"] == "identity"] == [
+        "User:alice", "User:founder"]
     quarters = [{"id": "north", "population": 5}, {"id": "south", "population": 2}]
     assert run("syntropia", "assign_quarter", {"user": "bob", "quarters": quarters})[0] == {"quarter": "south"}
     assert run("syntropia", "assign_quarter", {"user": "bob", "quarters": quarters, "preferred": "north"})[0] == {
