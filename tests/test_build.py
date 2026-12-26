@@ -1,9 +1,11 @@
 """A codex kept in several files: ``backend/hooks.py``, which a realm installs, is what its ``src`` builds."""
 
+import hashlib
 import importlib.util
 import pathlib
 import runpy
 import sys
+import tarfile
 
 import pytest
 
@@ -37,3 +39,25 @@ def test_what_a_realm_could_not_run_is_refused(tmp_path, monkeypatch, files, why
     monkeypatch.setattr(tool, "CODICES", tmp_path)
     with pytest.raises(SystemExit, match=why):
         tool.build("town")
+
+
+def test_a_package_holds_what_a_realm_installs_in_the_same_bytes_on_any_machine(tmp_path, monkeypatch):
+    (tmp_path / "town" / "backend").mkdir(parents=True)
+    (tmp_path / "town" / "manifest.json").write_text('{"version": "1.0.0"}\n')
+    (tmp_path / "town" / "backend" / "hooks.py").write_text("x = 1\n")
+    monkeypatch.setattr(tool, "CODICES", tmp_path)
+    path = tool.package("town", tmp_path)
+    with tarfile.open(path) as tar:
+        assert [(m.name, m.mode, m.mtime, m.uid, m.uname) for m in tar] == [
+            ("town-1.0.0/backend/hooks.py", 0o644, 0, 0, ""), ("town-1.0.0/manifest.json", 0o644, 0, 0, "")]
+        assert tar.extractfile("town-1.0.0/backend/hooks.py").read() == b"x = 1\n"
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == "0bb7276a110c704b206582f0e108a73485d8861bc25d3e6635cd4401cbe1581e"
+
+
+def test_the_package_of_a_codex_is_written_where_asked(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "--package", str(tmp_path), "dominion"])
+    runpy.run_path(str(SCRIPT), run_name="__main__")
+    path = pathlib.Path(capsys.readouterr().out.strip())
+    with tarfile.open(path) as tar:
+        assert [m.name for m in tar] == [f"{path.stem}/backend/hooks.py", f"{path.stem}/manifest.json"]
+        assert tar.extractfile(f"{path.stem}/manifest.json").read() == (ROOT / "codices/dominion/manifest.json").read_bytes()
