@@ -9,7 +9,7 @@ Agora does what most parliamentary democracies do today. Where a rule follows a 
 GG is Germany's constitution and CE is Spain's, both as read in December 2026.
 """
 
-from .billing import on_stage_change
+from .billing import bill_beta, on_stage_change
 from .debts import check_appointment, collect_taxes, on_invoice_paid
 from .members import on_user_register
 from .payroll import pay_salaries

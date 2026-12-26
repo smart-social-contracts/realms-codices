@@ -14,7 +14,7 @@ src/
 ├── codex.py          where to start: the hooks
 ├── setup.py          init: creates the departments and courts
 ├── members.py        on_user_register: the welcome, and the invoice once the realm bills
-├── billing.py        on_stage_change: what starts at beta
+├── billing.py        on_stage_change and bill_beta: what starts at beta
 ├── payroll.py        pay_salaries: the salaries, in batches, what is owed of earlier months first
 ├── debts.py          who does not pay: surcharge, suspension, and their end
 ├── updates.py        what a new version changes in a realm that runs an earlier one
@@ -32,7 +32,8 @@ Comments name the countries a rule follows, with the provision.
 |------|--------------|
 | `init` | Enforces invite-only registration, names the realm if unnamed, sets the quorum, threshold and days of a vote of the whole realm, creates the departments, their seats and the courts that do not exist yet, and changes in the others what this version changes. What the realm voted for itself stays |
 | `on_user_register` | Alpha: a welcome notice, nothing to pay. Beta/production: registration invoice + notice |
-| `on_stage_change` | Entering beta: membership invoice for every non-admin member, and the payroll starts |
+| `on_stage_change` | Entering beta: the start of the three functions below |
+| `bill_beta` | Every hour from beta on, 100 members at a time until each who was one at beta had their turn: a membership invoice, except for administrators |
 | `pay_salaries` | Every hour from beta on: each department pays up to 100 of the salaries it owes of each month, the oldest month first and at most a year back, as far as its fund goes. Up to 30 % of a salary pays the employee's own overdue taxes and fees, never a court's fine |
 | `collect_taxes` | Every hour from beta on: asks the ledger about the invoices past their date, adds a surcharge of 5 % to a late tax or fee, and suspends the member 30 days later, once the ledger has said again that it is unpaid. An unpaid surcharge suspends too |
 | `on_invoice_paid` | Ends that suspension with the payment of the last tax, fee or surcharge past its date |

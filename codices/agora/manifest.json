@@ -10,6 +10,7 @@
     "init",
     "on_user_register",
     "on_stage_change",
+    "bill_beta",
     "pay_salaries",
     "collect_taxes",
     "on_invoice_paid",

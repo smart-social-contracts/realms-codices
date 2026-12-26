@@ -59,28 +59,71 @@ def on_user_register(args):
     return {"invoice": invoice["invoice"]}
 
 
+# Everyone who is a citizen at beta gets their invoice and is asked for their identity. The realm does it a page of citizens
+# at a time, a message each: one message does not bear a few hundred, and the vote to enter beta would be undone with it.
+PAGE = 100  # citizens in a run
+BILLING = ("beta", "production")
+
+
 @hook
 def on_stage_change(args):
     """From the launch on, the whole city decides by a vote. Entering beta: membership invoices, payroll, and every citizen is asked for their real identity."""
     vote_together()
     if args.get("stage") != "beta":
         return {"skipped": args.get("stage")}
+    realm.remember({**realm.memory, "billing": {"next": 1, "last": last_citizen()}})
+    realm.schedule(bill_beta)
+    realm.run_payroll("beta")  # last: a payment calls the ledger, which ends the message
+    return {}
+
+
+@hook
+def bill_beta(args):
+    """The membership invoice of the next page of those who were citizens at beta, and the request for their identity."""
+    places = realm.memory.get("billing") or {}
     fee = realm.setting("fees.monthly_membership") or realm.setting("fees.registration", 0)
-    billed = 0
-    if fee > 0:
-        billed = realm.bill_members(fee, "membership", "Tax / membership fee due",
-                                    "The city has entered **beta**: taxes and fees are now active. Please settle "
-                                    "your membership invoice (`%s %s`) in the *Invoices* section."
-                                    % (fee, realm.currency))
-    realm.run_payroll("beta")
-    asked = 0
-    for u in realm.members():
+    if not places.get("next") or realm.stage not in BILLING:
+        return {"more": False}
+    citizens, after = next_citizens(places)
+    # In the message that bills them: a run the realm cannot finish leaves neither, and the next one bills the same page.
+    realm.remember({**realm.memory, "billing": {**places, "next": after}})
+    for u in citizens:
+        if u.get("status") != "active":
+            continue
+        if fee > 0 and "admin" not in u.get("profiles", []):
+            realm.invoice(u["id"], fee, "membership", realm.setting("membership.invoice_validity_days", 30))
+            realm.notify(u["id"], "Tax / membership fee due",
+                         "The city has entered **beta**: taxes and fees are now active. Please settle your membership "
+                         "invoice (`%s %s`) in the *Invoices* section." % (fee, realm.currency), "billing", DASHBOARD)
         realm.notify(u["id"], "Submit your identity",
                      "**%s** has entered **beta**. Citizens must now submit their actual identity (name and "
                      "document reference) to the *Citizenship & Identity* department, even if you proved it "
                      "anonymously with a ZK passport." % NAME, "identity", DASHBOARD)
-        asked += 1
-    return {"invoiced": billed, "identity_requests": asked}
+    return {"more": bool(after)}
+
+
+def next_citizens(places):
+    """The citizens of the next page, and where the one after it starts, or None after the ``last`` one."""
+    page = realm.call("user_list", count=PAGE, **{"from": places["next"]})
+    after, end = page.get("next"), places["last"] + 1
+    if after and after <= places["last"]:
+        return page["users"], after
+    late = {u["id"] for u in realm.call("user_list", count=PAGE, **{"from": end})["users"]}  # they joined after beta
+    return [u for u in page["users"] if u["id"] not in late], None
+
+
+def last_citizen():
+    """The place of the newest citizen in the list of members, found by halving: to read them all takes too long."""
+    def any_from(place):
+        return bool(realm.call("user_list", count=1, **{"from": place})["users"])
+
+    low, high = 0, 1  # a citizen at ``low`` or after it, none from ``high`` on
+    while any_from(high):
+        low, high = high, high * 2
+    while high - low > 1:
+        middle = (low + high) // 2
+        low, high = (middle, high) if any_from(middle) else (low, middle)
+    return low
 
 
 @hook

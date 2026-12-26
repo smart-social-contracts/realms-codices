@@ -352,22 +352,73 @@ def date(month):
 # --- billing.py ---
 # What happens when the realm starts to bill.
 
+# Everyone who is a member at beta gets their invoice and a notice of it. The realm does it a page of members at a time, a
+# message each: one message does not bear a few hundred members, and the vote to enter beta would be undone with it.
+
+
+
+PAGE = 100  # members billed in a run
+
+
+def membership_fee():
+    return realm.setting("fees.monthly_membership") or realm.setting("fees.registration", 0)
+
+
 @hook
 def on_stage_change(args):
     """From the launch on, the whole realm decides by a vote. Entering beta: every citizen gets a membership invoice and salaries and the follow-up of late payments start."""
     vote_together()
     if args.get("stage") != "beta":
         return {"skipped": args.get("stage")}
-    fee = realm.setting("fees.monthly_membership") or realm.setting("fees.registration", 0)
-    billed = 0
-    if fee > 0:
-        billed = realm.bill_members(fee, "membership", "Tax / membership fee due",
-                                    "The realm has entered **beta**: taxes and fees are now active. Please settle "
-                                    "your membership invoice (`%s %s`) in the *Invoices* section."
-                                    % (fee, realm.currency))
+    if membership_fee() > 0:
+        realm.remember({**realm.memory, "billing": {"next": 1, "last": last_member()}})
+        realm.schedule(bill_beta, EVERY)
     start_payroll()
     start_collecting()
-    return {"invoiced": billed}
+    return {}
+
+
+@hook
+def bill_beta(args):
+    """The membership invoice of the next page of those who were members at beta. Whoever joins later has their registration
+    invoice instead."""
+    places, fee = realm.memory.get("billing") or {}, membership_fee()
+    if not places.get("next") or realm.stage not in BILLING:
+        return {"more": False}
+    members, after = next_members(places)
+    # In the message that bills them: a run the realm cannot finish leaves neither, and the next one bills the same page.
+    realm.remember({**realm.memory, "billing": {**places, "next": after}})
+    for u in members:
+        if fee > 0 and u.get("status") == "active" and "admin" not in u.get("profiles", []):
+            realm.invoice(u["id"], fee, "membership", realm.setting("membership.invoice_validity_days", 30))
+            realm.notify(u["id"], "Tax / membership fee due",
+                         "The realm has entered **beta**: taxes and fees are now active. Please settle your membership "
+                         "invoice (`%s %s`) in the *Invoices* section." % (fee, realm.currency), "billing", DASHBOARD)
+    return {"more": bool(after)}
+
+
+def next_members(places):
+    """The members of the next page, and where the one after it starts, or None after the ``last`` one."""
+    page = realm.call("user_list", count=PAGE, **{"from": places["next"]})
+    after, end = page.get("next"), places["last"] + 1
+    if after and after <= places["last"]:
+        return page["users"], after
+    late = {u["id"] for u in realm.call("user_list", count=PAGE, **{"from": end})["users"]}  # they joined after beta
+    return [u for u in page["users"] if u["id"] not in late], None
+
+
+def last_member():
+    """The place of the newest member in the list of members, found by halving: to read them all takes too long."""
+    def any_from(place):
+        return bool(realm.call("user_list", count=1, **{"from": place})["users"])
+
+    low, high = 0, 1  # a member at ``low`` or after it, none from ``high`` on
+    while any_from(high):
+        low, high = high, high * 2
+    while high - low > 1:
+        middle = (low + high) // 2
+        low, high = (middle, high) if any_from(middle) else (low, middle)
+    return low
 
 
 # --- members.py ---

@@ -31,7 +31,8 @@ public dashboard, which does not show them yet (see *Settings*).
 |------|--------------|
 | `init` | Keeps registration by invitation, names the realm if unnamed, seeds departments, positions and courts |
 | `on_user_register` | Deposit invoice (a house in a zone) and the three steps to citizenship |
-| `on_stage_change` | Entering beta: membership invoices, payroll, and a request to every citizen to submit their real identity |
+| `on_stage_change` | Entering beta: the payroll, and the start of `bill_beta` |
+| `bill_beta` | Every hour from beta on, 100 citizens at a time until each who was one at beta had their turn: a membership invoice, and a request to submit their real identity |
 | `assign_quarter` | Home quarter of a joiner: the preferred one if it has room, else the least populated |
 
 Identity submission and review are realm operations (`identity_submit`, `identity_review`); invoice
