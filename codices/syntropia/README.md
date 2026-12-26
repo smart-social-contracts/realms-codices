@@ -88,6 +88,15 @@ Syntropia uses **predefined quarters/zones** for now. Placement is the `assign_q
 
 ## Usage
 
+On your machine, with the `realms` command
+([getting started](https://github.com/smart-social-contracts/realms-gos/blob/main/docs/getting-started.md)). The extensions are the
+`dependencies` of `manifest.json`, from
+[realms-extensions](https://github.com/smart-social-contracts/realms-extensions), with their pages built.
+
 ```bash
-realms realm create --template syntropia
+realms local start                                           # a local network with a realm in setup
+realms local publish <realms-extensions>/extensions/<id> ... # each of the extensions
+realms local publish codices/syntropia
+realms local setup --codex syntropia                         # installs it and launches the realm
+realms local status                                          # the address to open in a browser
 ```

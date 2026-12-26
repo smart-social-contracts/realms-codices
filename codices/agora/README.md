@@ -183,6 +183,15 @@ taken stays open. That is decided when the version is installed: later, a vote t
 
 ## Usage
 
+On your machine, with the `realms` command
+([getting started](https://github.com/smart-social-contracts/realms-gos/blob/main/docs/getting-started.md)). The extensions are the
+`dependencies` of `manifest.json`, from
+[realms-extensions](https://github.com/smart-social-contracts/realms-extensions), with their pages built.
+
 ```bash
-realms realm create --template agora
+realms local start                                           # a local network with a realm in setup
+realms local publish <realms-extensions>/extensions/<id> ... # each of the extensions
+realms local publish codices/agora
+realms local setup --codex agora                             # installs it and launches the realm
+realms local status                                          # the address to open in a browser
 ```

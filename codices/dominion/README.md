@@ -31,6 +31,12 @@ have voted, or at the end of its window with the quorum met and more yes than no
 
 ## Usage
 
+On your machine, with the `realms` command
+([getting started](https://github.com/smart-social-contracts/realms-gos/blob/main/docs/getting-started.md)).
+
 ```bash
-realms realm create --template dominion
+realms local start                                           # a local network with a realm in setup
+realms local publish codices/dominion
+realms local setup --codex dominion                          # installs it and launches the realm
+realms local status                                          # the address to open in a browser
 ```
