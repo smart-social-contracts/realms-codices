@@ -1,4 +1,4 @@
-"""Who decides in each codex, as its manifest declares it: no realm needed.
+"""Who decides in each codex, as its manifest, or for Agora its hooks, declare it: no realm needed.
 
 The realm's own tests (realms-gos tests/ggg/test_our_codices.py) launch each codex and check that the realm applies it.
 """
@@ -7,6 +7,7 @@ import json
 import pathlib
 
 import pytest
+from test_hooks import hooks, run
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CODICES = ("agora", "dominion", "syntropia")
@@ -21,7 +22,12 @@ def manifest(codex):
 
 
 def departments(codex):
-    return (manifest(codex).get("seed") or {}).get("departments", [])
+    """Those of the manifest's seed and, for Agora, those its hooks create."""
+    seeded = (manifest(codex).get("seed") or {}).get("departments", [])
+    if codex != "agora":
+        return seeded
+    agora = hooks(codex)
+    return seeded + [{**d, "policy": agora["policy"](d)} for d in agora["DEPARTMENTS"]]
 
 
 def seats(department):
@@ -64,9 +70,7 @@ def test_the_voting_rules_lie_within_the_ranges_the_codex_advises(codex):
 
 @pytest.mark.parametrize("codex", SEEDED)
 def test_init_seeds_each_department_with_its_policy(codex):
-    from test_hooks import run
-
-    _, effects = run(codex, "init")
+    _, effects = run(codex, "init", status="setup")
     seeded = {a["department"]: {k: v for k, v in a.items() if k != "department"}
               for op, a in effects if op == "department_set_policy"}
     assert seeded == {d["name"]: d["policy"] for d in departments(codex) if d["name"] != "Administration"}

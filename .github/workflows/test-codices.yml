@@ -4,11 +4,17 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+  workflow_dispatch:
+
+env:
+  # The realms-gos commit the codices run on; pinned like the one that checks the legislation (check-legislation.yml), and
+  # bumped the same way: a codex that needs something new of the realm moves it here.
+  REALMS_GOS_COMMIT: 766c011395bb18462e5bd6ea101b19419165faad
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -17,8 +23,54 @@ jobs:
         with:
           python-version: "3.10"
 
-      - name: Fetch the realm SDK
-        run: git clone --depth 1 --no-recurse-submodules https://github.com/smart-social-contracts/realms-gos.git ../realms-gos
+      - name: Fetch the realm's code, at the pinned commit
+        run: |
+          git init -q ../realms-gos
+          git -C ../realms-gos fetch -q --depth 1 https://github.com/smart-social-contracts/realms-gos.git "$REALMS_GOS_COMMIT"
+          git -C ../realms-gos checkout -q FETCH_HEAD
 
-      - name: Run codex hook tests
-        run: pip install pytest && REALM_BACKEND=../realms-gos/src/realm_backend pytest tests -q
+      - name: Install what the realm's own tests need
+        run: pip install -r ../realms-gos/requirements.txt pytest cedarpy==4.12.2
+
+      - name: Run the hooks, and the layered codices on the realm's code in process
+        run: REALM_BACKEND=../realms-gos/src/realm_backend pytest tests -q --ignore tests/e2e
+
+  # Agora on the real realm wasm and a real ledger, on PocketIC (tests/e2e): the single-file one and the layered one.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        file: [test_agora_beta.py, test_layered_agora.py]
+    env:
+      # The PocketIC server realms-gos tests its wasm on, and its sha256: bump them with its .github/workflows/ci-pr.yml.
+      POCKET_IC_URL: https://download.dfinity.systems/ic/719ff387aab462ce5759c4c20c30de959fe9538c/binaries/x86_64-linux/pocket-ic.gz
+      POCKET_IC_SHA256: a67b88175828b8250753ba2978480f02ff2d5ad791bec99c3abf61c74e145883
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Fetch the realm, at the pinned commit
+        run: |
+          git init -q ../realms-gos
+          git -C ../realms-gos fetch -q --depth 1 https://github.com/smart-social-contracts/realms-gos.git "$REALMS_GOS_COMMIT"
+          git -C ../realms-gos checkout -q FETCH_HEAD
+
+      - name: Install the realm's toolchain
+        run: pip install -r ../realms-gos/requirements.txt pytest pocket-ic==3.1.2 cryptography cbor2
+
+      - name: Install PocketIC
+        run: |
+          curl -fsSL "$POCKET_IC_URL" -o "$RUNNER_TEMP/pocket-ic.gz"
+          echo "$POCKET_IC_SHA256  $RUNNER_TEMP/pocket-ic.gz" | sha256sum --check
+          gunzip "$RUNNER_TEMP/pocket-ic.gz"
+          chmod +x "$RUNNER_TEMP/pocket-ic"
+          echo "POCKET_IC_BIN=$RUNNER_TEMP/pocket-ic" >> "$GITHUB_ENV"
+
+      - name: Run the end-to-end test
+        run: REALM_BACKEND=../realms-gos/src/realm_backend pytest tests/e2e/${{ matrix.file }} -q

@@ -25,6 +25,7 @@ legislation/
           source.json  releases.json  water.py
         46250-valencia/           a town, and the realm's own layer
           source.json  calendar.json  tax.py  procedure.py  local_regime.py  data_protection.py
+  agora/                          a model a realm adopts as its own layer (agora/README.md), not a source to follow
 changes/                          change lists, one per proposal
 ```
 
