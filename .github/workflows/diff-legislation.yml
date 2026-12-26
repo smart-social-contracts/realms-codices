@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The realms-gos commit whose `realms` CLI analyses the change; pinned like the one that checks (check-legislation.yml),
+  # The realms-gos commit whose `realms` CLI analyses the change; pinned like the one that checks (test-codices.yml),
   # and bumped the same way.
   REALMS_GOS_COMMIT: 766c011395bb18462e5bd6ea101b19419165faad
   # Seconds after which the analysis starts no query (realms legislation diff --budget): the realms it did not reach are

@@ -5,11 +5,16 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # release.yml runs it on the commit it releases
+  workflow_call:
 
 env:
-  # The realms-gos commit the codices run on; pinned like the one that checks the legislation (check-legislation.yml), and
-  # bumped the same way: a codex that needs something new of the realm moves it here.
+  # The realms-gos commit the codices run on, and whose `realms` CLI checks the legislation. It is pinned because realms-gos
+  # moves: to bump it, open a pull request here that changes this line to the commit with what the codices need.
   REALMS_GOS_COMMIT: 766c011395bb18462e5bd6ea101b19419165faad
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -17,6 +22,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          # A release's checksums are the bytes at the release's own commit, so the legislation check reads history.
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -29,14 +37,28 @@ jobs:
           git -C ../realms-gos fetch -q --depth 1 https://github.com/smart-social-contracts/realms-gos.git "$REALMS_GOS_COMMIT"
           git -C ../realms-gos checkout -q FETCH_HEAD
 
-      - name: Install what the realm's own tests need
-        run: pip install -r ../realms-gos/requirements.txt pytest pytest-cov cedarpy==4.12.2
+      - name: Install what the realm's own tests need, and the realms CLI
+        # The CLI's `legislation` extra is cedarpy, which decides the forbids as Cedar does.
+        run: pip install -r ../realms-gos/requirements.txt pytest pytest-cov "../realms-gos/cli[legislation]"
 
       - name: Run the hooks, and the layered codices on the realm's code in process
         # Coverage counts a file that no test loads, as 0 %, only in a folder named here.
         run: |
           REALM_BACKEND=../realms-gos/src/realm_backend pytest tests -q --ignore tests/e2e \
             $(printf -- '--cov=%s ' codices/*/backend codices/common scripts) --cov-report=term-missing --cov-fail-under=95
+
+      - name: Cedar analysis tools
+        # The Cedar CLI and cvc5 that prove no forbid errors, by version and checksum
+        # (scripts/cedar_tools.sh in realms-gos), cached under the versions they have.
+        uses: actions/cache@v4
+        with:
+          path: .cache/cedar-tools
+          key: cedar-tools-cli-4.14.1-cvc5-1.3.1
+      - run: ../realms-gos/scripts/cedar_tools.sh .cache/cedar-tools >> "$GITHUB_ENV"
+
+      - name: Check legislation
+        # The rules live in `realms legislation check`; this repository has no checker of its own.
+        run: realms legislation check legislation
 
   # Agora on the real realm wasm and a real ledger, on PocketIC (tests/e2e): the single-file one and the layered one.
   e2e:
