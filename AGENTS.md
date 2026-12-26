@@ -1,5 +1,7 @@
 # For agents working on the codices
 
+- **Size:** max 94 files and 3,110 lines of code in the whole repo. Files are all files in git. Lines are code and tests, without blank lines, comments, lockfiles and generated files.
+
 **The core of a realm is agnostic; the codex is where a realm chooses how it is governed.** The same core runs a direct
 democracy, a parliament, a company or a dictatorship. So every rule about how a realm decides belongs here, not in GGG and
 not in the core of Realms GOS:
