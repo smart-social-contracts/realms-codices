@@ -1,0 +1,81 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, without the leading v (e.g. 1.0.0)'
+        required: true
+        type: string
+
+concurrency: release
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "give the version as 1.2.3, not '$VERSION'"
+          [ "$GITHUB_REF" = refs/heads/main ] || fail "a release is of main, not $GITHUB_REF"
+          ! git rev-parse -q --verify "refs/tags/v$VERSION" > /dev/null || fail "v$VERSION already exists"
+          last=$(git describe --tags --abbrev=0 --match 'v*' 2> /dev/null || true)
+          [ -z "$last" ] || [ "$(printf '%s\n' "${last#v}" "$VERSION" | sort -V | tail -n 1)" = "$VERSION" ] \
+            || fail "$VERSION is not after the last release, $last"
+          for hooks in codices/*/backend/hooks.py; do
+            codex=${hooks%/backend/hooks.py}; version=$(jq -r .version "$codex/manifest.json")
+            if [ -n "$last" ] && ! git diff --quiet "$last" -- "$codex/manifest.json" "$hooks" \
+              && [ "$(git show "$last:$codex/manifest.json" 2> /dev/null | jq -r .version)" = "$version" ]; then
+              fail "$codex changed since $last but is still $version: raise the version in its manifest.json"
+            fi
+          done
+
+  test:
+    needs: check
+    uses: ./.github/workflows/test-codices.yml
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ inputs.version }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          ! grep -qxF "$TAG" <<< "$releases" || { echo "::error::a release $TAG exists already"; exit 1; }
+          {
+            echo "The codices at $GITHUB_SHA, tested in $RUN_URL:"
+            for hooks in codices/*/backend/hooks.py; do
+              codex=${hooks%/backend/hooks.py}; echo "- ${codex#codices/} $(jq -r .version "$codex/manifest.json")"
+            done
+          } > notes.md
+          name=realms-codices-$TAG
+          git archive --format=tar.gz --prefix="$name/" -o "$name.tar.gz" HEAD
+          { sha256sum "$name.tar.gz"; echo "$(git archive --format=tar --prefix="$name/" HEAD | sha256sum | cut -d' ' -f1)  $name.tar.gz (tar)"; } > "checksums-$TAG.txt"
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Codices $TAG" --notes-file notes.md \
+            "$name.tar.gz" "checksums-$TAG.txt"
+          echo "Drafted $TAG. Sign and publish it: scripts/sign-release.sh $GITHUB_REPOSITORY $TAG" >> "$GITHUB_STEP_SUMMARY"

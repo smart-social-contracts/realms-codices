@@ -227,7 +227,7 @@ allow what it forbids. It runs the test cases. A refusal in a layer is printed o
 below the layer runs it.
 
 The same command runs on every pull request here, with the realms-gos commit named in
-`.github/workflows/check-legislation.yml`. To use a newer one, change that commit in a pull request.
+`.github/workflows/test-codices.yml`. To use a newer one, change that commit in a pull request.
 Without the Cedar tools the command stops and says so; `--no-analysis` goes without them, for a draft on a laptop.
 It reads each release's commit with git, so it needs the full history (`git fetch --unshallow`).
 
