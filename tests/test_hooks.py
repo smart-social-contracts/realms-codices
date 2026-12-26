@@ -185,7 +185,7 @@ def test_agora_pays_what_it_owes_of_each_month_the_oldest_first(monkeypatch):
     assert [(a["period"], a["since"], a["until"]) for _, a in effects[::4]] == [
         ("2026-07", "2026-07-15", "2026-08-01"), ("2026-08", "2026-08-01", "2026-09-01"),
         ("2026-09", "2026-09-01", "2026-10-01")]
-    assert all((op, a["limit"], a["withhold"]) == ("payroll_run", 100, 30_000_000) for op, a in effects)
+    assert all((op, a["limit"], a["withhold"]) == ("payroll_run", 50, 30_000_000) for op, a in effects)
     assert effects[0][1]["kinds"] == ["membership", "registration", "TaxDeclaration", "surcharge"]  # and no court's fine
     assert run("agora", "pay_salaries", status="alpha")[1] == []
     assert run("agora", "pay_salaries", status="beta")[0] == {"months": ["2026-09"]}  # no date kept: from now on

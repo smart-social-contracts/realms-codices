@@ -309,7 +309,7 @@ DEPARTMENTS = [PARLIAMENT, GOVERNMENT, ECONOMY, JUSTICE]  # a parent comes befor
 
 
 
-BATCH = 100  # salaries a department pays at a time, so that thousands do not have to fit in one run
+BATCH = 50  # salaries a department pays at a time, so that thousands do not have to fit in one run
 MONTHS = 12  # besides the current one
 
 

@@ -21,7 +21,7 @@ from .debts import DEBTS
 from .departments import DEPARTMENTS
 from .settings import BILLING, EVERY, PERCENT, since_billing
 
-BATCH = 100  # salaries a department pays at a time, so that thousands do not have to fit in one run
+BATCH = 50  # salaries a department pays at a time, so that thousands do not have to fit in one run
 MONTHS = 12  # besides the current one
 
 

@@ -24,7 +24,7 @@ class Payroll(above("payroll")):
     acts = ["payroll_run", "codex_facts"]
     schedules = {"pay": 3600}
 
-    batch = 100  # salaries a department pays at a time, so that thousands do not have to fit in one run
+    batch = 50  # salaries a department pays at a time, so that thousands do not have to fit in one run
     months = 12  # besides the current one
 
     def on_codex_task_run(self, event):
