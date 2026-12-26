@@ -1,5 +1,3 @@
-# Checks that a published release of the codices is signed with the org release key, and that every asset matches the
-# signed checksum file. A failed check turns the release back into a draft.
 name: Verify release signature
 
 on:
