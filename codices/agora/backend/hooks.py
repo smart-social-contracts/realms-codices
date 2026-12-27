@@ -46,7 +46,7 @@ def since_billing():
 
 
 # --- debts.py ---
-# Who does not pay their taxes and fees: a surcharge first, then their rights as a member, until they pay.
+# Who does not pay their taxes and fees: a surcharge first, and for a fee then their rights as a member, until they pay.
 
 # In steps, so that nobody is punished for an oversight:
 # 1. An invoice is due 30 days after it is sent (`membership.invoice_validity_days`).
@@ -57,9 +57,9 @@ def since_billing():
 #    penalty is not part of it (Art. 58.3, on tax penalties); a court's fine is the court's to enforce.
 # 4. If the realm pays them a salary, part of it pays the debt (see payroll.py).
 #
-# Step 3 is for what this codex billed itself: its fees and its surcharges on them. It remembers those invoices (`billed`),
-# so its own bill starts the clock, and one of anybody else, or one raised since, suspends nobody, whatever it says. It
-# cannot read whether a tax was declared or assessed, so a tax takes steps 2 and 4 only: the realm may vote on the rest.
+# Step 3 is for what this codex billed itself: its fees and its surcharges on them. It remembers those invoices and their
+# amounts (`billed`), and its own bill starts the clock. It cannot read whether a tax was declared or assessed, so a tax
+# takes steps 2 and 4 only: the realm may vote on the rest.
 #
 # Step 3 is not taken from a country. In Spain only a final judgment takes the vote away (Ley Orgánica 5/1985, Art. 3), and
 # the United States forbid it for unpaid taxes in federal elections (Constitution, 24th Amendment). It is by rule, the same
@@ -130,16 +130,16 @@ def collect_taxes(args):
     if realm.stage not in BILLING:
         return {"skipped": realm.stage}
     places = dict(realm.memory.get("debts") or {})
+    answered = places.pop("answered", None) or {}
+    places.pop("asked", None)  # as 2.0.0 kept it
     days, percent = realm.setting("taxes.suspend_after_days", 30), realm.setting("taxes.surcharge_percent", 5)
     limit, runs = realm.now - days * DAY, billed()
-    asked = places.get("asked") or {} if days > 0 else {}
-    to_suspend = [payer for payer in sorted(asked) if still_owes(payer, asked[payer], limit, runs)]
+    to_suspend = [payer for payer in sorted(answered) if days > 0 and still_owes(payer, answered[payer], limit, runs)]
     to_surcharge = batch(places, "surcharge", "overdue", realm.now, kinds=TAXES, surcharged=False) if percent > 0 else []
     late = batch(places, "late", "overdue", limit, runs, kinds=DEBTS, payer_status="active") if days > 0 else []
     late = [i for i in late if i["payer"] not in to_suspend]
-    places["asked"] = {i["payer"]: [j["id"] for j in late if j["payer"] == i["payer"]] for i in late}
     suspended = batch(places, "suspended", "overdue", realm.now, kinds=DEBTS, payer_status="suspended")
-    to_ask = late + batch(places, "due", "pending", realm.now) + suspended
+    due = batch(places, "due", "pending", realm.now) + suspended
     extra = [surcharge(i, percent) for i in to_surcharge]
     extra = [e for i, e in zip(to_surcharge, extra) if vouched(i, runs)]
     realm.remember({**realm.memory, "debts": places, "billed": runs + extra})
@@ -149,7 +149,12 @@ def collect_taxes(args):
         restore(payer, runs)
     for i in to_surcharge:
         warn(i, percent, vouched(i, runs))
-    for i in to_ask:
+    # The next run suspends only for what the ledger answers in this one: a refresh that fails has no ``checked``.
+    answered = {i["payer"]: {} for i in late}
+    for i in late:
+        answered[i["payer"]][i["id"]] = realm.effect("invoice_refresh", invoice=i["id"])["checked"]
+    realm.effect("codex_remember", part="debts", memory={**places, "answered": answered})
+    for i in due:
         realm.effect("invoice_refresh", invoice=i["id"])
     return {}
 
@@ -174,9 +179,9 @@ def debts_of(payer, status, before, runs):
     return [i["id"] for i in batch(places, "payer", status, before, runs, payer=payer, kinds=DEBTS)]
 
 
-def still_owes(payer, asked, limit, runs):
-    """Whether one of the invoices ``asked`` about in the last run is unpaid and its payer a member in good standing."""
-    return (bool(set(asked) & set(debts_of(payer, "overdue", limit, runs)))
+def still_owes(payer, answered, limit, runs):
+    """Whether an invoice the ledger ``answered`` about in the last run is unpaid and its payer a member in good standing."""
+    return (any(answered.get(i) == "1" for i in debts_of(payer, "overdue", limit, runs))
             and realm.call("member_standing", user=payer[len("User:"):])["status"] == "active")
 
 
@@ -318,7 +323,7 @@ ECONOMY = {
 # Judges are independent and bound only by the law (Germany, GG Art. 97; Spain, CE Art. 117).
 #
 # Not here yet: suspending or banning a member (`user.update_status`), which takes a vote of all members, except that a rule
-# suspends who does not pay their taxes until they do (see debts.py). In Spain it takes a final judgment to lose the vote
+# suspends who does not pay the realm's fees until they do (see debts.py). In Spain it takes a final judgment to lose the vote
 # (Ley Orgánica 5/1985, Art. 3), in Germany a conviction to lose the right to hold office (Strafgesetzbuch § 45). But
 # Parliament stands above Justice and may decide in its place, so a majority in Parliament could ban its opponents.
 #

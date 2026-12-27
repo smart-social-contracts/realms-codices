@@ -9,9 +9,9 @@
 #    same. A penalty is not part of it (Art. 58.3, on tax penalties); a court's fine is the court's to enforce.
 # 4. If the realm pays them a salary, part of it pays the debt (see ``payroll``).
 #
-# Step 3 is for what this codex billed itself: its fees, which nobody else may bill or add to (the guards below), and the
-# surcharges it remembers. It is also for a tax that its payer declared, under the policy the realm voted. A tax that an
-# officer assesses takes steps 2 and 4 only.
+# Step 3 is for what this codex billed itself: its fees, which only it may bill or raise (the guards below), and the
+# surcharges it remembers. It is also for a tax that its payer declared, under the policy the realm voted. An assessed tax
+# takes steps 2 and 4 only.
 #
 # Step 3 is not taken from a country. In Spain only a final judgment takes the vote away (Ley Orgánica 5/1985, Art. 3), and
 # the United States forbid it for unpaid taxes in federal elections (Constitution, 24th Amendment). It is by rule, the same
@@ -63,7 +63,7 @@ class Debts(above("debts")):
             limit = now - numbers.suspend_after_days * 86400
             to_suspend = self._still_owe(memory.get("asked") or [], limit, places)
             late = self._batch(places, "late", "overdue", limit, kinds=self.kinds, payer_status="active")
-            late = [i["id"] for i in late if i["payer"] not in to_suspend and self._counts(i["id"], places, self.kinds)]
+            late = [i["id"] for i in late if i["payer"] not in to_suspend]
         due = self._batch(places, "due", "pending", now)
         due += self._batch(places, "suspended", "overdue", now, kinds=self.kinds, payer_status="suspended")
         to_restore = self._to_restore(places)
@@ -87,13 +87,14 @@ class Debts(above("debts")):
             self.ggg.invoice_refresh(invoice=i["id"])
 
     def _batch(self, places, step, status, before, **filters):
-        """The next unpaid invoices due before ``before``. ``step`` goes on from where it stopped in the last run, and after
-        the last invoice from the first one again: old debts nobody pays do not hide the new ones."""
+        """The next unpaid invoices due before ``before``, for ``late`` only those that count. ``step`` goes on from where
+        it stopped in the last run, and after the last invoice from the first one again: old debts nobody pays do not hide
+        the new ones."""
         found, cursor = [], places[step] or 1
         for _ in range(self.pages):
             page = self.realm_read("invoice_due_list", status=status, due_before=before, count=self.batch,
                                    **{"from": cursor}, **filters)
-            found += list(page.invoices)
+            found += [i for i in page.invoices if step != "late" or self._counts(i["id"], places, self.kinds)]
             cursor = page.next
             if not cursor or len(found) >= self.batch:
                 break
@@ -105,8 +106,8 @@ class Debts(above("debts")):
             return self.deny("only the codex and the tax policy bill a " + args.reason)
 
     def check_invoice_item_add(self, args):
-        if self._counts(args.invoice, {"surcharges": [[1, 1_000_000_000]]}, self.kinds):
-            return self.deny("only the codex adds to " + args.invoice)
+        if int(args.item["amount"]) > 0 and self._counts(args.invoice, {"surcharges": [[1, 1_000_000_000]]}, self.kinds):
+            return self.deny("only the codex raises " + args.invoice)
 
     def _counts(self, id, places, kinds):
         """Whether a member may be suspended for this invoice: one of ``kinds`` billed in none of the ``gaps``. Of the

@@ -243,18 +243,19 @@ def test_who_has_paid_on_the_ledger_is_not_suspended(realm):
     assert Invoice[i.id].status == "paid" and Member["erin"].status == "active"
 
 
-def test_nobody_is_suspended_while_the_ledger_does_not_answer(realm):
-    billing()
-    owe("erin", 40, surcharge="INV-0")
+def test_nobody_is_suspended_while_the_ledger_does_not_answer(agora):
+    for name in ("erin", "dana"):
+        bills(name)[0].status = "overdue"
+        bills(name)[0].due_at -= 90 * DAY
     fake_chain.state["replies"][("realm-ledger", "icrc1_balance_of")] = Exception("the ledger is stopped")
     for _ in range(3):
         later(3600)
         fire_schedules()
-    assert "did not answer" in str(failures()) and Member["erin"].status == "active"
+    assert "did not answer" in str(ok("codex_status", "ctl")) and suspended() == set()
+    bills("dana")[0].status = "paid"  # what the ledger did not say in time
     balance_reply(0)
-    tick()
-    tick()
-    assert Member["erin"].status == "suspended"
+    ticks(3)
+    assert suspended() == {"erin"}
 
 
 @pytest.mark.parametrize("op, who", [("invoice_refresh", "ctl"), ("invoice_check", "erin")])
@@ -316,19 +317,23 @@ def suspended():
     return {m.id for m in rows(Member) if m.status == "suspended"}
 
 
-HUGE = {"amount": 10**17, "items": [{"concept": "fee", "amount": 10**17}]}
+def line(amount):
+    return {"concept": "service", "amount": amount}
 
 
-def test_an_officers_own_bills_suspend_nobody(agora):
-    for reason in ("membership", "registration", "TaxDeclaration:TD-1", "surcharge:INV-1", "surcharge", "other"):
-        for name in MEMBERS[:-1]:
-            out = call("invoice_create", "frank", payer=name, reason=reason, due_at=fake_chain.now() - 90 * DAY, **HUGE)
-            assert out["ok"] == (agora == "plain" or reason == "other"), out
+def test_an_invoice_that_the_codex_did_not_bill_suspends_nobody(agora):
+    """The chapters keep the reasons of their own bills to themselves."""
+    bill = {"payer": "erin", "amount": UNIT, "items": [line(UNIT)], "due_at": fake_chain.now() + 30 * DAY}
+    for reason in ("membership", "registration", "TaxDeclaration:TD-1", "surcharge:INV-1"):
+        assert call("invoice_create", "frank", reason=reason, **bill)["ok"] == (agora == "plain")
+    ok("invoice_create", "frank", reason="service", **bill)
+    for i in bills("erin")[1:]:
+        i.due_at -= 90 * DAY
     ticks(8)
     assert suspended() == set() and len(bills("erin")) > 1
 
 
-def test_a_tax_that_an_officer_assesses_suspends_nobody_and_a_declared_one_does_where_it_can_be_told(agora):
+def test_an_assessed_tax_suspends_nobody_and_a_declared_one_does_where_it_can_be_told(agora):
     taxes = [{"code": code, "kind": "tax", "subject": subject, "facts": {}, **charge} for code, subject, charge in (
         ("income", "User", {"amount": UNIT}), ("revenue", "Declaration", {"rate": UNIT // 10}),
         ("mixed", "Declaration", {"rate": UNIT // 10}))]
@@ -343,15 +348,18 @@ def test_a_tax_that_an_officer_assesses_suspends_nobody_and_a_declared_one_does_
     assert suspended() == ({"elena"} if agora == "layered" else set())
 
 
-def test_what_an_officer_adds_to_the_codexs_bill_suspends_nobody(agora):
-    larger, late = bills("dana")[0], bills("erin")[0]
-    late.status, late.due_at = "overdue", fake_chain.now() - DAY
-    assert call("invoice_item_add", "frank", invoice=larger.id, item=HUGE["items"][0])["ok"] == (agora == "plain")
-    ok("invoice_surcharge", "frank", invoice=late.id, amount=10**17, due_at=1)
-    late.status = "paid"
-    larger.due_at -= 90 * DAY
+def test_the_codexs_bill_counts_for_no_more_than_the_codex_billed(agora):
+    """A line may lower it. One that raises it is refused, or it does not count any more where the realm cannot refuse."""
+    larger, lower, late = (bills(name)[0].id for name in ("dana", "carla", "erin"))
+    ok("invoice_item_add", "frank", invoice=lower, item=line(-UNIT // 2))
+    assert call("invoice_item_add", "frank", invoice=larger, item=line(UNIT))["ok"] == (agora == "plain")
+    Invoice[late].status = "overdue"
+    extra = ok("invoice_surcharge", "frank", invoice=late, amount=UNIT, due_at=fake_chain.now() + 30 * DAY)["surcharge"]
+    Invoice[late].status = "paid"
+    for i in (larger, lower, extra):
+        Invoice[i].due_at -= 90 * DAY
     ticks(6)
-    assert suspended() == ({"dana"} if agora == "layered" else set())  # there it is still what the codex billed
+    assert suspended() == {"carla"} | ({"dana"} if agora == "layered" else set())
 
 
 def test_the_codexs_own_bill_suspends_until_it_and_its_surcharge_are_paid(agora):
@@ -370,6 +378,15 @@ def test_the_codexs_own_bill_suspends_until_it_and_its_surcharge_are_paid(agora)
     balance_reply(extra.amount + 10)
     ok("invoice_check", "erin", invoice=extra.id)
     assert suspended() == set() and failures() == {}
+
+
+def test_many_assessed_taxes_do_not_delay_what_counts(realm):
+    billing()
+    for _ in range(90):
+        owe("frank", 90, reason="TaxDeclaration:TD-0", surcharge="INV-0")
+    owe("erin", 90, surcharge="INV-0")
+    ticks(2)
+    assert suspended() == {"erin"}
 
 
 def test_what_was_owed_before_this_version_suspends_nobody(realm):

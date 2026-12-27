@@ -48,9 +48,10 @@ class Organization(above("organization")):
     # valued for its taxes by a state office (Spain, the Catastro: Real Decreto Legislativo 1/2004, Art. 4).
     #
     # Justice. Judges are independent and bound only by the law (GG Art. 97, CE Art. 117). Suspending or banning a member
-    # (`user.update_status`) takes a vote of all members, except that a rule suspends who does not pay their taxes until they
-    # do (`debts`): elsewhere it takes a final judgment (Spain, Ley Orgánica 5/1985, Art. 3). That all its seats must agree
-    # is not taken from a country: with a seat free the judges cannot pass a vote, so Parliament fills it.
+    # (`user.update_status`) takes a vote of all members, except that a rule suspends who does not pay their fees, or a tax
+    # they declared, until they do (`debts`): elsewhere it takes a final judgment (Spain, Ley Orgánica 5/1985, Art. 3).
+    # That all its seats must agree is not taken from a country: with a seat free the judges cannot pass a vote, so
+    # Parliament fills it.
     departments = [
         {"name": "Parliament", "parent": None, "unanimous": False, "fund": "DEPT-PARLIAMENT",
          "description": "The members' representatives: they propose the realm's laws and taxes, decide on the budget, and "

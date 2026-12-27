@@ -7,6 +7,7 @@ The realm's own tests (tests/ggg/test_codex.py) run the same hooks in its sandbo
 import json
 import os
 import pathlib
+import re
 import sys
 
 import pytest
@@ -215,7 +216,7 @@ class Taxes:
     """The realm's invoices and members as Agora reads them, and the runs of ``collect_taxes`` over them."""
 
     def __init__(self, monkeypatch, **standing):
-        self.rows, self.memory, self.standing = [], {}, {"carl": "active", **standing}
+        self.rows, self.memory, self.standing, self.answers = [], {}, {"carl": "active", **standing}, True
         monkeypatch.setitem(READS, "invoice_due_list", self.due)
         monkeypatch.setitem(READS, "member_standing", lambda user: {
             "status": self.standing[user], "reason": "debt" if self.standing[user] == "suspended" else ""})
@@ -239,9 +240,11 @@ class Taxes:
         return {"invoices": found, "next": rows[count][0] if len(rows) > count else None}
 
     def collect(self):
-        """One run: its effects, without the memory it keeps and the notices."""
+        """One run: its effects, without the memory it keeps and the notices. The ledger ``answers`` or not."""
         effects = run("agora", "collect_taxes", status="beta", memory=self.memory)[1]
-        (self.memory,) = [a["memory"] for op, a in effects if op == "codex_remember"]
+        for a in [a for op, a in effects if op == "codex_remember"]:
+            kept = json.loads(re.sub(r"\$eff:\d+:checked", "1", json.dumps(a["memory"]))) if self.answers else a["memory"]
+            self.memory = {**self.memory, a["part"]: kept} if a.get("part") else kept
         return [(op, a.get("invoice") or a["user"]) for op, a in effects if op not in ("codex_remember", "notification_send")]
 
 
@@ -264,6 +267,15 @@ def test_agora_suspends_only_who_still_owes_after_the_ledger_was_asked(monkeypat
     assert taxes.collect() == [("user_set_status", "carl")]
     taxes.standing["carl"] = "suspended"
     assert taxes.collect() == [("invoice_refresh", carls)]  # and again while they are suspended, to end it
+
+
+def test_agora_suspends_nobody_while_the_ledger_does_not_answer(monkeypatch):
+    taxes = Taxes(monkeypatch)
+    fee, taxes.answers = taxes.bill(31), False
+    for _ in range(3):
+        assert taxes.collect() == [("invoice_refresh", fee)]
+    taxes.answers = True
+    assert taxes.collect() == [("invoice_refresh", fee)] and taxes.collect() == [("user_set_status", "carl")]
 
 
 def test_agora_suspends_nobody_who_left_or_whom_a_court_suspended_in_between(monkeypatch):
@@ -320,6 +332,7 @@ def test_agora_suspends_for_what_it_billed_itself_and_for_no_more_than_that(monk
     fee = taxes.bill(31, "gina")
     taxes.memory["debts"] = {"asked": {"User:erin": ["INV-2"], "User:finn": ["INV-3"]}}  # what 2.0.0 left
     assert taxes.collect() == [("user_set_status", "dora"), ("invoice_refresh", fee), ("invoice_refresh", "INV-1")]
+    assert "asked" not in taxes.memory["debts"]
     taxes.standing["dora"] = "active"
     assert taxes.collect() == [("user_set_status", "gina")]
 
@@ -353,9 +366,10 @@ def test_what_agora_billed_is_kept_in_runs_that_fit_its_memory(monkeypatch):
     for n in range(19):  # the most a run asks about and surcharges, each of another member
         taxes.bill(31, who + str(n), surcharged=False)
         taxes.standing[who + str(n)] = "active"
-    memory = {**run("agora", "init", status="setup")[1][-1][1]["memory"], "billed": taxes.memory["billed"] + single}
-    kept = [a for op, a in run("agora", "collect_taxes", memory=memory, status="beta")[1] if op == "codex_remember"][0]["memory"]
-    assert len(kept["debts"]["asked"]) == 19 and len(json.dumps(kept)) < 13_000  # of 16,000, for 20 more of each
+    taxes.memory = {**run("agora", "init", status="setup")[1][-1][1]["memory"], "billed": taxes.memory["billed"] + single}
+    taxes.answers = False
+    taxes.collect()
+    assert len(taxes.memory["debts"]["answered"]) == 19 and len(json.dumps(taxes.memory)) < 13_000  # of 16,000, for 20 more
 
 
 def test_agora_refuses_an_office_only_to_who_is_suspended_for_a_debt():

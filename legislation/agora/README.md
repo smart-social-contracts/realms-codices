@@ -40,9 +40,9 @@ whether they have paid, and it suspends nobody while the ledger does not answer.
 member has their payment checked (`invoice_check`). When the realm finds the payment by itself they come back in one of
 the next runs, each of which looks at up to 100 members.
 
-Only two kinds of debt suspend: the fees and surcharges the codex bills itself, which no officer may add to, and a tax
-that its payer declared. What an officer bills or assesses, and what was billed before this chapter ran or while it did
-not, suspends nobody. A tax still takes the surcharge and a part of a salary.
+Only two kinds of debt suspend: the fees and surcharges the codex bills itself, which others may lower and not raise,
+and a tax that its payer declared. An assessed tax does not, nor what was billed before this chapter ran or while it did
+not. A tax still takes the surcharge and a part of a salary.
 
 ## Adopting it
 

@@ -3,7 +3,7 @@
 # Judges are independent and bound only by the law (Germany, GG Art. 97; Spain, CE Art. 117).
 #
 # Not here yet: suspending or banning a member (`user.update_status`), which takes a vote of all members, except that a rule
-# suspends who does not pay their taxes until they do (see debts.py). In Spain it takes a final judgment to lose the vote
+# suspends who does not pay the realm's fees until they do (see debts.py). In Spain it takes a final judgment to lose the vote
 # (Ley Orgánica 5/1985, Art. 3), in Germany a conviction to lose the right to hold office (Strafgesetzbuch § 45). But
 # Parliament stands above Justice and may decide in its place, so a majority in Parliament could ban its opponents.
 #
