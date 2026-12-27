@@ -40,6 +40,10 @@ whether they have paid, and it suspends nobody while the ledger does not answer.
 member has their payment checked (`invoice_check`). When the realm finds the payment by itself they come back in one of
 the next runs, each of which looks at up to 100 members.
 
+Only two kinds of debt suspend: the fees and surcharges the codex bills itself, which no officer may add to, and a tax
+that its payer declared. What an officer bills or assesses, and what was billed before this chapter ran or while it did
+not, suspends nobody. A tax still takes the surcharge and a part of a salary.
+
 ## Adopting it
 
 ```bash
@@ -57,6 +61,7 @@ do not reach the realms that follow it unless it lists them in a release.
   that already bills pays the registration in that month, and no fee.
 - No department can vote that one person is enough for its decisions, or for those of a department under it. The realm does
   not let the single-file one refuse that.
+- An unpaid tax that its payer declared suspends them too; the single-file one cannot tell it from an assessed one.
 - The fees are in hundredths of the currency, whole numbers: a chapter has no decimals.
 - In a realm with quarters the institutions are created in the capital only. The fees and debts are handled in each quarter.
 

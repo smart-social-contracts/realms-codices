@@ -62,8 +62,9 @@ def test_agora_bills_nothing_during_migration_then_registration_at_beta():
     _, effects = run("agora", "on_user_register", {"user": "bob"})
     assert ops(effects) == ["notification_send"]
     result, effects = run("agora", "on_user_register", {"user": "bob"}, status="beta")
-    (_, invoice), (_, notice) = effects
+    (_, invoice), (_, kept), (_, notice) = effects
     assert result == {"invoice": "$eff:0:invoice"} and notice["recipient"] == "User:bob"
+    assert kept == {"part": "billed", "memory": [["$eff:0:invoice", "$eff:0:invoice", 100_000_000]]}
     assert (invoice["payer"], invoice["amount"], invoice["symbol"]) == ("User:bob", 100_000_000, "REALM")
 
 
@@ -130,8 +131,8 @@ def test_agora_beta_starts_the_billing_the_payroll_and_the_follow_up():
 def test_agora_bills_members_but_not_admins():
     result, effects = run("agora", "bill_beta", memory={"billing": {"next": 1, "last": 3}}, status="beta")
     assert result == {"more": False}
-    assert ops(effects) == ["codex_remember", "invoice_create", "notification_send"]
-    assert effects[1][1]["payer"] == effects[2][1]["recipient"] == "User:alice"
+    assert ops(effects) == ["invoice_create", "codex_remember", "notification_send"]
+    assert effects[0][1]["payer"] == effects[2][1]["recipient"] == "User:alice"
 
 
 @pytest.mark.parametrize("codex", ["agora", "syntropia"])
@@ -219,10 +220,12 @@ class Taxes:
         monkeypatch.setitem(READS, "member_standing", lambda user: {
             "status": self.standing[user], "reason": "debt" if self.standing[user] == "suspended" else ""})
 
-    def bill(self, late, user="carl", status="overdue", reason="membership", surcharged=True):
-        """An invoice due ``late`` days ago; its id."""
+    def bill(self, late, user="carl", status="overdue", reason="membership", surcharged=True, billed=1000):
+        """An invoice of 1000 due ``late`` days ago, for which Agora ``billed`` that much, or nothing; its id."""
         self.rows.append({"id": "INV-%d" % (len(self.rows) + 1), "payer": "User:" + user, "amount": "1000", "symbol": "REALM",
                           "status": status, "reason": reason, "due_at": NOW - late * DAY, "surcharged": surcharged})
+        if billed:
+            self.memory.setdefault("billed", []).append([len(self.rows), len(self.rows), billed])
         return self.rows[-1]["id"]
 
     def due(self, status, due_before, payer=None, kinds=None, surcharged=None, payer_status=None, count=100, **page):
@@ -283,7 +286,7 @@ def test_agora_suspends_for_a_surcharge_left_unpaid_too(monkeypatch):
 def test_old_debts_that_nobody_pays_do_not_hide_the_new_ones_from_agora(monkeypatch):
     taxes = Taxes(monkeypatch, frank="suspended")
     for _ in range(10_001):
-        taxes.bill(400, "frank")
+        taxes.bill(400, "frank", billed=0)
     fee = taxes.bill(1, surcharged=False)
     done = [what for _ in range(12) for what in taxes.collect() if what[1] == fee]
     assert done == [("invoice_surcharge", fee)]
@@ -293,19 +296,66 @@ def test_old_debts_that_nobody_pays_do_not_hide_the_new_ones_from_agora(monkeypa
 
 
 def test_agora_gives_the_rights_back_only_for_a_debt_that_is_paid(monkeypatch):
-    paid = {"invoice": "INV-1", "payer": "User:carl", "reason": "membership"}
+    paid = {"invoice": "INV-9", "payer": "User:carl", "reason": "membership"}
     taxes = Taxes(monkeypatch, carl="suspended")
     back = ["user_set_status", {"user": "carl", "status": "active"}]
     assert run("agora", "on_invoice_paid", paid)[1][0] == back
     assert run("agora", "on_invoice_paid", {**paid, "payer": "Organization:x"})[1] == []
-    taxes.bill(-1, status="pending", reason="surcharge:INV-1")  # not due yet
-    assert run("agora", "on_invoice_paid", paid)[1][0] == back
+    taxes.bill(-1, status="pending", reason="surcharge:INV-9")  # not due yet
+    taxes.bill(400, billed=0)  # somebody else's
+    assert run("agora", "on_invoice_paid", paid, memory=taxes.memory)[1][0] == back
     for status in ("pending", "overdue"):  # late, whether or not the realm has called it so
-        taxes.rows[-1].update(status=status, due_at=NOW - DAY)
-        assert run("agora", "on_invoice_paid", paid)[0] == {"still": "in debt"}
+        taxes.rows[0].update(status=status, due_at=NOW - DAY)
+        assert run("agora", "on_invoice_paid", paid, memory=taxes.memory)[0] == {"still": "in debt"}
     taxes.rows.clear()
     monkeypatch.setitem(READS, "member_standing", {"status": "suspended", "reason": ""})  # by a vote or a judge
     assert run("agora", "on_invoice_paid", paid)[1] == []
+
+
+def test_agora_suspends_for_what_it_billed_itself_and_for_no_more_than_that(monkeypatch):
+    taxes = Taxes(monkeypatch, dora="suspended", erin="active", finn="active", gina="active")
+    taxes.bill(400, "dora", billed=0)
+    taxes.bill(400, "erin", billed=0)
+    taxes.bill(400, "finn", billed=999)
+    fee = taxes.bill(31, "gina")
+    taxes.memory["debts"] = {"asked": {"User:erin": ["INV-2"], "User:finn": ["INV-3"]}}  # what 2.0.0 left
+    assert taxes.collect() == [("user_set_status", "dora"), ("invoice_refresh", fee), ("invoice_refresh", "INV-1")]
+    taxes.standing["dora"] = "active"
+    assert taxes.collect() == [("user_set_status", "gina")]
+
+
+def test_agora_remembers_its_surcharge_only_on_what_it_billed(monkeypatch):
+    taxes = Taxes(monkeypatch)
+    for billed in (0, 1000):
+        taxes.bill(1, surcharged=False, billed=billed)
+    effects = run("agora", "collect_taxes", memory=taxes.memory, status="beta")[1]
+    assert ops(effects)[:3] == ["invoice_surcharge", "invoice_surcharge", "codex_remember"]
+    assert effects[2][1]["memory"]["billed"] == [[2, 2, 1000], ["$eff:1:surcharge", "$eff:1:surcharge", 50]]
+    assert [("suspended" in a["body"]) for op, a in effects if op == "notification_send"] == [False, True]
+
+
+def test_what_agora_billed_is_kept_in_runs_that_fit_its_memory(monkeypatch):
+    who, taxes = "x" * 63, Taxes(monkeypatch, bob="active")
+
+    def billed(rows, hook="on_user_register", args={"user": "bob"}):
+        effects = run("agora", hook, args, memory={"billed": rows}, status="beta")[1]
+        return [a["memory"] for op, a in effects if op == "codex_remember"][0]
+
+    new = ["$eff:0:invoice", "$eff:0:invoice", 100_000_000]
+    assert billed([["INV-1", "INV-100", 5], ["INV-101", "INV-101", 5], [102, 102, 6], ["$eff:0:invoice", "INV-9", 5]]) == [
+        [1, 101, 5], [102, 102, 6], new]
+    paid = {"invoice": "INV-102", "payer": "User:bob", "reason": "registration"}
+    assert billed([[1, 101, 5], [102, 102, 6]], "on_invoice_paid", paid) == [[1, 101, 5]]
+    single = [[n, n, 10**18] for n in range(1_000_000, 1_002_000, 2)]
+    kept = billed([[1, 5000, 10**18], *single])
+    assert kept[0] == [1, 5000, 10**18] and kept[-2:] == [single[-1], new] and len(kept) > 150
+
+    for n in range(19):  # the most a run asks about and surcharges, each of another member
+        taxes.bill(31, who + str(n), surcharged=False)
+        taxes.standing[who + str(n)] = "active"
+    memory = {**run("agora", "init", status="setup")[1][-1][1]["memory"], "billed": taxes.memory["billed"] + single}
+    kept = [a for op, a in run("agora", "collect_taxes", memory=memory, status="beta")[1] if op == "codex_remember"][0]["memory"]
+    assert len(kept["debts"]["asked"]) == 19 and len(json.dumps(kept)) < 13_000  # of 16,000, for 20 more of each
 
 
 def test_agora_refuses_an_office_only_to_who_is_suspended_for_a_debt():

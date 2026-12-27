@@ -5,7 +5,7 @@
 
 from ggg_sdk import hook, realm
 
-from .debts import start_collecting
+from .debts import bill, start_collecting
 from .payroll import start_payroll
 from .settings import BILLING, DASHBOARD, EVERY, vote_together
 
@@ -38,14 +38,14 @@ def bill_beta(args):
     if not places.get("next") or realm.stage not in BILLING:
         return {"more": False}
     members, after = next_members(places)
+    due = [u["id"] for u in members if fee > 0 and u.get("status") == "active" and "admin" not in u.get("profiles", [])]
     # In the message that bills them: a run the realm cannot finish leaves neither, and the next one bills the same page.
-    realm.remember({**realm.memory, "billing": {**places, "next": after}})
-    for u in members:
-        if fee > 0 and u.get("status") == "active" and "admin" not in u.get("profiles", []):
-            realm.invoice(u["id"], fee, "membership", realm.setting("membership.invoice_validity_days", 30))
-            realm.notify(u["id"], "Tax / membership fee due",
-                         "The realm has entered **beta**: taxes and fees are now active. Please settle your membership "
-                         "invoice (`%s %s`) in the *Invoices* section." % (fee, realm.currency), "billing", DASHBOARD)
+    # The invoices come first, one after the other, so that their numbers make one run.
+    realm.remember({**realm.memory, "billed": bill(due, fee, "membership"), "billing": {**places, "next": after}})
+    for user in due:
+        realm.notify(user, "Tax / membership fee due",
+                     "The realm has entered **beta**: taxes and fees are now active. Please settle your membership "
+                     "invoice (`%s %s`) in the *Invoices* section." % (fee, realm.currency), "billing", DASHBOARD)
     return {"more": bool(after)}
 
 
