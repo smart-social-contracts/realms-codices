@@ -12,7 +12,7 @@ from ggg_sdk import key, realm
 
 from .departments import DEPARTMENTS
 from .seats import ask_for_majority, key_of, ours, policy
-from .settings import COURTS, DAY, PERCENT, ROOT, one_decides
+from .settings import COURTS, DAY, PERCENT, ROOT, one_decides, remembered
 
 
 def create_departments():
@@ -34,8 +34,8 @@ def create_departments():
 
 def take_department(d):
     """In setup, make a department that the founder or another codex left under this name what this version says, as nobody
-    has voted for the other. Its seats that this version does not have give nothing, and the launch closes them: until
-    then the founder can go back to the codex that had them."""
+    has voted for the other. Its seats that this version does not have give nothing and pay nothing, and the launch
+    closes those with nobody in them: until then the founder can go back to the codex that had them."""
     name = d["name"]
     realm.effect("department_edit", department=name, description=d["description"], parent=d.get("parent", ROOT))
     realm.effect("department_set_policy", department=name, **policy(d))
@@ -51,7 +51,7 @@ def take_department(d):
             seat["headcount"] = max(seat["headcount"], int(now["filled"]))
             realm.effect("position_edit", position=now["id"], profile=now["id"], status="open", **seat)
     for seat in there:
-        realm.effect("position_edit", position=seat, profile="member", status="frozen")
+        realm.effect("position_edit", position=seat, profile="member", salary=0, status="frozen")
 
 
 def definition(d):
@@ -62,7 +62,7 @@ def definition(d):
 
 
 def update_department(d):
-    old, new = (realm.memory.get("departments") or {}).get(d["name"]), definition(d)
+    old, new = (remembered().get("departments") or {}).get(d["name"]), definition(d)
     found = realm.call("department_get", department=d["name"])
     there = {p["id"]: p for p in found["positions"]}
     before = after = sum(p["headcount"] for p in there.values() if p["status"] != "closed")
@@ -70,7 +70,10 @@ def update_department(d):
     given, taken = set(new["permissions"]) - set(was["permissions"]), set(was["permissions"]) - set(new["permissions"])
     for title in new["seats"]:  # a seat the realm made for itself keeps the permissions it chose
         profile = key(d["name"], title)
-        if there.get(profile, {}).get("profile") != profile:
+        gives = there.get(profile, {}).get("profile")
+        if old is None and gives == "member" and there[profile]["status"] != "closed":  # another codex took its powers
+            realm.effect("position_edit", position=profile, profile=profile)
+        elif gives != profile:
             continue
         has = set(realm.call("profile_get", profile=profile)["allowed_to"])
         if (has | given) - taken != has:
@@ -111,7 +114,7 @@ def set_voting_rules():
     """Set the rules that are as the last version left them, or, at first, that nobody has set. The founder's choice of
     codex sets them in setup. After the launch they take a vote of their own, beside the one on the new version: the rules
     of a people's vote change by that vote."""
-    left = realm.memory.get("voting") or {"voting_window": 7 * DAY}  # a realm starts with a week and no other rule
+    left = remembered().get("voting") or {"voting_window": 7 * DAY}  # a realm starts with a week and no other rule
     change = {k: v for k, v in voting_rules().items() if realm.voting.get(k) == left.get(k) != v}
     if change and realm.stage == "setup":
         realm.effect("governance_update", **change)
@@ -123,6 +126,5 @@ def set_voting_rules():
 
 
 def remember_version(**more):
-    launched = realm.memory.get("launched") or realm.stage != "setup" and {"handed_over": False}
-    realm.remember({**realm.memory, **more, "launched": launched, "departments": {d["name"]: definition(d) for d in DEPARTMENTS},
+    realm.remember({**remembered(), **more, "launched": realm.stage != "setup", "departments": {d["name"]: definition(d) for d in DEPARTMENTS},
                     "voting": voting_rules()})

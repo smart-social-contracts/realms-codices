@@ -6,7 +6,7 @@ from .debts import start_collecting
 from .launch import let_members_vote
 from .payroll import start_payroll
 from .seats import ask_for_majority
-from .settings import BILLING, name_and_registration, one_decides, vote_together
+from .settings import BILLING, name_and_registration, one_decides, remembered, vote_together
 from .updates import create_departments, remember_version, set_voting_rules
 from .words import NAME
 
@@ -35,7 +35,7 @@ def init(args):
 def update_older():
     """No one decides alone in these either: version 1 did not say how many must agree. Once, as a realm that goes back to
     one person votes for it."""
-    if realm.memory.get("departments"):
+    if remembered().get("departments"):
         return
     for d in realm.every("department_list", "departments"):
         if d["id"] in OLDER:

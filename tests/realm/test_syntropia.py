@@ -3,7 +3,7 @@
 import pytest
 import world
 from api import codex as codices
-from core import op
+from core import auth, op
 from ggg import CodexMemory, Court, Department, Proposal, Realm, TaxDeclaration, TaxPolicy, Transfer, User, UserProfile
 from kit import denied, later, ok, rows
 from town import DAY, FOUNDER, fire, found, give, healthy, holders, invoices, join, package, pay, propose, run, standing, vote
@@ -36,6 +36,28 @@ def test_the_city_has_helpers_and_no_government(city):
     assert len(rows(Court)) == 3
     assert not [u.id for u in rows(User) if "admin" in {p.id for p in u.profiles}]  # the founder is a citizen like any other
     assert "needs" in denied("role_assign", FOUNDER, user="eva", profile="admin")
+
+
+def test_the_founder_hides_no_power_in_a_seat_before_the_launch():
+    found("syntropia")
+    ok("profile_edit", FOUNDER, profile="registry.registrar", allowed_to=["all"])
+    ok("position_edit", FOUNDER, position="justice.judge", profile="admin")
+    for position in ("registry.registrar", "justice.judge"):
+        ok("appoint", FOUNDER, position=position, user=FOUNDER)
+    ok("setup_launch", FOUNDER)
+    assert not {"all", "org.appoint"} & set(auth.permissions(FOUNDER)) and healthy()
+    assert "invite.manage" in auth.permissions(FOUNDER) and "resolution.issue" in auth.permissions(FOUNDER)
+
+
+def test_a_syntropia_tried_in_setup_and_adopted_after_the_launch_lets_the_citizens_vote():
+    found("syntropia")
+    assert ok("codex_install", FOUNDER, **package("dominion"))["init"]["ok"]
+    join("ana")
+    ok("setup_launch", FOUNDER)
+    later(60)
+    assert "needs proposal.create" in denied("proposal_create", "ana", title="Bread")
+    assert propose(FOUNDER, FOUNDER, op="codex_install", **package("syntropia")) == "executed" and healthy()
+    ok("proposal_vote", "ana", proposal=ok("proposal_create", "ana", title="Bread")["proposal"], choice="yes")
 
 
 def test_any_citizen_proposes_and_all_decide(city):

@@ -22,7 +22,7 @@ from .setup import init
 
 @hook
 def on_stage_change(args):
-    if launch(hand_over=True):
+    if launch():
         take_over()
     return enter(args.get("stage"))
 

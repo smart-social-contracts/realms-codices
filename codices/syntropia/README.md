@@ -41,8 +41,9 @@ anything, not even on its own seats.
 3. You pay the deposit (*a house in a zone*, `fees.deposit`), and vote from the next proposal on. With the deposit set to 0,
    the invitation is enough.
 
-From the launch on an invitation makes a citizen and gives no role, whoever made it, so no registrar can make another. One to
-a seat takes a vote of the city, except those the founder made in setup, which stay valid until revoked. Citizens whom the
+From the launch on an invitation makes a citizen and gives no role, whoever made it, so no registrar can make another; a
+citizen who uses another one loses any role a vote gave them. An invitation to a seat takes a vote of the city, except those
+the founder made in setup, which stay valid until revoked. Citizens whom the
 city adds by a vote (`user_add`, `user_import`) pay no deposit.
 
 In setup the founder invites, and should seat the first registrars before the launch. A city launched without one elects one
@@ -55,8 +56,8 @@ by a vote. A ZK passport is optional: a city that wants it installs the `passpor
 - **beta and production:** the monthly fee (`fees.monthly_membership`), the helpers' salaries and the voted taxes begin. Who
   joins later pays the fee from the next month on.
 
-A tax policy that a vote adopts is billed for the current period (`taxes.period_months`), and a later one from the next
-period on. One that the founder adopts in setup is billed only once the citizens have voted on a tax policy.
+A tax policy that a vote adopts is billed for the current period (`taxes.period_months`) to who is a citizen then, and a
+later one from the next period on. If the city changes how long a period is, the new length starts when what is billed ends. One that the founder adopts in setup is billed only once the citizens have voted on a tax policy.
 
 ## Settings
 
@@ -66,11 +67,11 @@ period on. One that the founder adopts in setup is billed only once the citizens
 
 ## Another codex before this one
 
-- **In setup** the founder can try several codices. The departments of the others stay, and at the launch their seats lose
-  their powers, as do those of departments the founder made. The city can give powers back by a vote.
+- **In setup** the founder can try several codices. At the launch the helpers' seats give what this codex says, and all
+  others, of another codex or made by the founder, give nothing. The city can give powers by a vote.
 - **After the launch**, a city that ran version 1, with its Congress and six departments, or another codex keeps its
-  departments, their powers and its administrators until its citizens vote them away: the codex takes no office from
-  anybody. Where the citizens had no vote, as in Dominion, they get it. The city gets the monthly fees, the follow-up of late
+  departments, their powers and its administrators until its citizens vote them away, and gets no new ones: the codex takes
+  no office from anybody. Where the citizens had no vote, as in Dominion, they get it. The city gets the monthly fees, the follow-up of late
   payments and, for who joins from then on, the deposit before the vote. The codex pays the salaries of version 1's
   departments, and there the department Economy goes on assessing the taxes.
 

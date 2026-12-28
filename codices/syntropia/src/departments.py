@@ -32,3 +32,4 @@ JUSTICE = {
 DEPARTMENTS = [REGISTRY, JUSTICE]
 PAID = [d["name"] for d in DEPARTMENTS] + [  # and those of version 1, which an older city keeps until it votes them away
     "Congress", "Citizenship & Identity", "Defense", "Social Security", "Infrastructure", "Economy"]
+HANDS_OVER = True  # at the launch nobody is above the citizens any more, the founder included (see common/launch.py)

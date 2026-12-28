@@ -37,3 +37,4 @@ JUSTICE = {
 
 DEPARTMENTS = [GOVERNMENT, JUSTICE]
 PAID = [d["name"] for d in DEPARTMENTS]
+HANDS_OVER = True  # at the launch nobody is above the Government any more, the founder included (see common/launch.py)

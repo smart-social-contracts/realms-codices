@@ -8,6 +8,7 @@
 
 from ggg_sdk import hook, realm
 
+from .payroll import date, number
 from .settings import BILLING, EVERY
 
 TAXPAYERS = 50  # billed in a run
@@ -18,9 +19,11 @@ def start_taxes():
 
 
 def period_of(day):
-    """The tax period of the date ``day``: its year, or the first month of as many as `taxes.period_months` says."""
-    months = int(realm.setting("taxes.period_months", 12))
-    return day[:4] if months >= 12 else "%s-%02d" % (day[:4], (int(day[5:7]) - 1) // months * months + 1)
+    """The tax period of the date ``day``: its year, or the first month of as many as `taxes.period_months` says, and the
+    date the next one starts."""
+    months, january = int(realm.setting("taxes.period_months", 12)), int(day[:4]) * 12
+    start = january + (number(day) - january) // months * months
+    return day[:4] if months >= 12 else date(start)[:7], date(min(start + months, january + 12))
 
 
 @hook
@@ -32,17 +35,17 @@ def bill_taxes(args):
             return {"voted": False}
         kept = {"voted": True}
         realm.effect("codex_remember", part="taxes", memory=kept)
-    period = period_of(realm.today)
+    (period, until), last = period_of(realm.today), kept.get("period")
+    if last and (realm.today < kept["until"] or period < last):  # billed already, however long a period is by now
+        period, until = last, kept["until"]
     # What the realm answered in the last run, as text: with no number in ``next`` that page was the last one or, with none
     # in ``count`` either, it failed. Then the period starts again: the realm skips whoever is billed for it already.
-    last = kept.get("period")
-    if last and (period < last or period.startswith(last)):
-        period = last  # where the city changed how long a period is, this part of the year is billed already
     going_on = last == period
     after, answered = (str(kept.get(k)).isdigit() and going_on for k in ("next", "count"))
     if realm.stage not in BILLING or answered and not after:
         return {"billed": last}
     billed = realm.effect("tax_assess", period=period, count=TAXPAYERS, **{"from": int(kept["next"]) if after else 1})
     realm.effect("codex_remember", part="taxes",
-                 memory={"voted": True, "period": period, "next": billed["next"], "count": billed["count"]})
+                 memory={"voted": True, "period": period, "until": until, "next": billed["next"],
+                         "count": billed["count"]})
     return {"period": period}

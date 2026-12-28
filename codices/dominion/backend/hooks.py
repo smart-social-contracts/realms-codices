@@ -44,10 +44,18 @@ def fee(name, otherwise=0):
     return amount if realm.units(amount) > 0 else 0
 
 
+def remembered():
+    """What the codex remembers when it is installed. After the launch, nothing of a realm that had only tried it in setup:
+    the realm launched on another codex."""
+    tried = realm.stage != "setup" and realm.memory.get("launched") is False
+    return {} if tried else realm.memory
+
+
 def older():
-    """Whether the realm launched without this codex, or with its version 1. Then it keeps what it had until it votes
-    otherwise: what restricts rights does not reach back (CE Art. 9.3), and nobody voted here for what a new realm starts with."""
-    return bool(realm.memory.get("older") or realm.stage != "setup" and not realm.memory.get("departments"))
+    """When the codex is installed: whether the realm launched without it, or with its version 1. Then it keeps what it had
+    until it votes otherwise: what restricts rights does not reach back (CE Art. 9.3), and nobody voted here for what a new
+    realm starts with."""
+    return bool(remembered().get("older") or realm.stage != "setup" and not remembered().get("departments"))
 
 
 def name_and_registration(name):
@@ -315,6 +323,7 @@ JUSTICE = {
 
 DEPARTMENTS = [GOVERNMENT, JUSTICE]
 PAID = [d["name"] for d in DEPARTMENTS]
+HANDS_OVER = True  # at the launch nobody is above the Government any more, the founder included (see common/launch.py)
 
 
 # --- payroll.py ---
@@ -532,9 +541,10 @@ def on_seats_change(args):
 # --- launch.py ---
 # The launch: what the founder decided alone ends, and powers come from the codex's seats only.
 
-# In setup the founder decides alone, gives any role and may try one codex after another. Where a codex hands over:
-# - nobody is an administrator any more, the founder included, and no seat of a department that is not the codex's gives a
-#   power. Whoever decides from then on can give one back by a vote;
+# In setup the founder decides alone, gives any role and may try one codex after another. Where a codex hands over
+# (HANDS_OVER in its departments):
+# - nobody is an administrator any more, the founder included, and a seat gives what the codex says, or nothing if it is
+#   not the codex's. Whoever decides from then on can give powers by a vote;
 # - an invitation makes a member and gives no role, whatever its maker holds or the founder wrote in it before the launch.
 #   One gets an office from the body that appoints to it, as everyone has equal access to it (GG Art. 33.2, CE Art. 23.2).
 #
@@ -543,32 +553,44 @@ def on_seats_change(args):
 
 
 VOTING = ["proposal.create", "proposal.vote", "federal_vote.propose"]  # what a citizen needs to propose and to vote
-LATELY = 60  # seconds
 
 
-def launch(hand_over=False):
+def launch():
     """What happens once, in the first stage after the setup. Returns whether this is that stage."""
-    if older() or realm.memory.get("launched"):
+    if realm.memory.get("older") or realm.memory.get("launched"):
         return False
-    realm.effect("codex_remember", part="launched", memory={"handed_over": hand_over})
-    if hand_over:
-        place = 1
-        for _ in range(PAGES):
-            page = realm.call("user_list", count=PAGE, **{"from": place})
-            for user in page["users"]:
-                only_a_member(user)
-            place = page.get("next")
-            if not place:
-                break
-    ours = {d["name"]: [key_of(d, p) for p in d["positions"]] for d in DEPARTMENTS}
+    realm.effect("codex_remember", part="launched", memory=True)
+    for user in first_members() if HANDS_OVER else []:
+        only_a_member(user)
+    named = [d["name"] for d in DEPARTMENTS]
+    ours = {key_of(d, p): d["permissions"] for d in DEPARTMENTS for p in d["positions"]}
     for department in realm.every("department_list", "departments"):
-        name = department["id"]
-        for p in realm.call("department_get", department=name)["positions"] if name in ours or hand_over else []:
-            if name in ours and p["status"] == "frozen" and not p["filled"] and p["id"] not in ours[name]:
-                realm.effect("position_close", position=p["id"])  # of a codex the founder tried before (see updates.py)
-            elif name not in ours and p["status"] != "closed" and p["profile"] not in (None, "", "member"):
-                realm.effect("position_edit", position=p["id"], profile="member")
+        for seat in realm.call("department_get", department=department["id"])["positions"]:
+            if department["id"] in named and seat["id"] not in ours and seat["status"] == "frozen" and not seat["filled"]:
+                realm.effect("position_close", position=seat["id"])  # of a codex the founder tried before (see updates.py)
+            elif HANDS_OVER and seat["status"] != "closed":
+                gives_only(seat, ours.get(seat["id"]))
     return True
+
+
+def first_members():
+    """The first 5,000: with more, the launch would pass the limit of one message. The founder is among them."""
+    place = 1
+    for _ in range(PAGES):
+        page = realm.call("user_list", count=PAGE, **{"from": place})
+        yield from page["users"]
+        place = page.get("next")
+        if not place:
+            break
+
+
+def gives_only(seat, permissions):
+    """Make ``seat`` give ``permissions``, those of the codex, or nothing where it is not the codex's."""
+    profile = seat["id"] if permissions else "member"
+    if permissions and set(realm.call("profile_get", profile=profile)["allowed_to"]) != set(permissions):
+        realm.effect("profile_edit", profile=profile, allowed_to=permissions)
+    if seat["profile"] != profile:
+        realm.effect("position_edit", position=seat["id"], profile=profile)
 
 
 def only_a_member(user):
@@ -579,26 +601,26 @@ def only_a_member(user):
 
 
 def arrives(user):
-    """Whether ``user``, who used an invitation, is new here: a member can use one too, which owes nothing again. After a
-    launch that handed over, neither keeps a role that came with it."""
+    """Whether ``user``, who used an invitation, is new here: a member can use one too, which owes nothing again. After the
+    launch, a codex that hands over leaves neither any role, as it cannot tell one that came with it from another."""
     def row(users):
         return next((u for u in users if u["id"] == user), None)
 
     newest = realm.call("user_list", count=PAGE, **{"from": max(1, last_member() - PAGE + 1)})["users"]
     found = row(newest) or row(realm.every("user_list", "users", count=500)) or {"id": user}
-    if (realm.memory.get("launched") or {}).get("handed_over"):
+    if HANDS_OVER and realm.stage != "setup":
         only_a_member(found)
-    return found.get("joined_at", realm.now) >= realm.now - LATELY
+    return found.get("joined_at", realm.now) >= realm.now
 
 
 def let_members_vote():
-    """In a realm that launched on another codex, and whose members can neither propose nor vote, as Dominion leaves them:
-    in this codex the whole realm decides, so they can again. Only once, when the realm changes to this codex."""
-    if realm.memory.get("departments"):
+    """In a realm that launched on another codex, and whose members do not vote, as Dominion leaves them: in this codex the
+    whole realm decides, so they do again. Only once, when the realm changes to this codex."""
+    if remembered().get("departments"):
         return
     has = realm.call("profile_get", profile="member")["allowed_to"]
-    if not set(VOTING) & set(has):
-        realm.effect("profile_edit", profile="member", allowed_to=has + VOTING)
+    if "proposal.vote" not in has:
+        realm.effect("profile_edit", profile="member", allowed_to=has + [p for p in VOTING if p not in has])
 
 
 # --- words.py ---
@@ -637,13 +659,13 @@ def on_user_register(args):
 # for everyone it counts, and more yes than no pass it. What the Government decides as a department ends with its majority.
 #
 # Not taken from a country: with nobody in the Government, nobody could ever decide again, and the realm's money would be
-# locked. The citizens then have their vote until somebody sits there. The same when the Government proposes nothing for a
+# locked. The citizens then have their vote until somebody sits there. The same when the Government votes on nothing for a
 # year, as the realm tells a codex how many seats are taken but not whether those who sit there are banned, or lost their
-# keys. It ends with a proposal in the Government or one to seat somebody there.
+# keys. It ends when a minister votes in the Government again, or when the realm seats a new one.
 
 
 
-HEAD = key_of(GOVERNMENT, GOVERNMENT["positions"][0])
+SEATS = [key_of(GOVERNMENT, p) for p in GOVERNMENT["positions"]]  # its head first
 SILENT = 365 * DAY
 
 
@@ -654,33 +676,36 @@ def take_over():
         members = [u for u in realm.call("user_list", count=100)["users"] if u.get("status") == "active"]
         first = [u for u in members if "admin" in u.get("profiles", [])] or members
         for user in first[:1]:
-            realm.effect("appoint", position=HEAD, user=user["id"])
+            realm.effect("appoint", position=SEATS[0], user=user["id"])
             sits = True
     citizens_vote(not sits)
     realm.schedule(watch_the_government, EVERY)
 
 
 def seated():
-    """Whether somebody sits in the Government. A vote may have deleted it."""
+    """Whether somebody sits in the Government, in a seat of this codex: another gives no vote. A vote may have deleted it."""
     if GOVERNMENT["name"] not in {d["id"] for d in realm.every("department_list", "departments")}:
         return False
-    return any(int(p["filled"]) for p in realm.call("department_get", department=GOVERNMENT["name"])["positions"])
+    return any(int(p["filled"]) for p in realm.call("department_get", department=GOVERNMENT["name"])["positions"]
+               if p["id"] in SEATS)
 
 
 def acts():
-    """Whether the Government did something in the last year: only its members propose, unless the citizens do for now."""
+    """Whether the Government did something in the last year, the first after the launch aside."""
     a_year_ago = "%04d%s" % (int(realm.today[:4]) - 1, realm.today[4:])
-    if max((realm.info.get("stages") or {"": realm.today}).values()) > a_year_ago:
+    if min((realm.info.get("stages") or {"": realm.today}).values()) > a_year_ago:
         return True
     latest = realm.call("proposal_list", newest_first=True, count=50)["proposals"]
-    return any(p["opens_at"] and int(p["opens_at"]) > realm.now - SILENT for p in latest
-               if not realm.memory.get("lent") or p["department"] == GOVERNMENT["name"] or seats_a_minister(p))
+    return any(shows_a_minister(p) for p in latest if p["opens_at"] and int(p["opens_at"]) > realm.now - SILENT)
 
 
-def seats_a_minister(proposal):
-    action = proposal.get("action") or {}
-    return action.get("op") == "appoint" and action["args"]["position"] in [key_of(GOVERNMENT, p)
-                                                                            for p in GOVERNMENT["positions"]]
+def shows_a_minister(proposal):
+    """Whether it was voted by the Government or, while the citizens vote too, voted inside it or seated somebody there."""
+    action, tally = proposal.get("action") or {}, proposal.get("tally") or {}
+    if any(int(tally.get(k) or 0) for k in ("yes", "no", "abstain")) and (
+            not realm.memory.get("lent") or proposal["department"] == GOVERNMENT["name"]):
+        return True
+    return proposal["status"] == "executed" and action.get("op") == "appoint" and action["args"]["position"] in SEATS
 
 
 def citizens_vote(yes):
@@ -699,7 +724,7 @@ def citizens_vote(yes):
 
 @hook
 def watch_the_government(args):
-    if realm.stage != "setup" and not older():
+    if realm.stage != "setup" and not realm.memory.get("older"):
         citizens_vote(not (seated() and acts()))
     return {}
 
@@ -737,8 +762,8 @@ def create_departments():
 
 def take_department(d):
     """In setup, make a department that the founder or another codex left under this name what this version says, as nobody
-    has voted for the other. Its seats that this version does not have give nothing, and the launch closes them: until
-    then the founder can go back to the codex that had them."""
+    has voted for the other. Its seats that this version does not have give nothing and pay nothing, and the launch
+    closes those with nobody in them: until then the founder can go back to the codex that had them."""
     name = d["name"]
     realm.effect("department_edit", department=name, description=d["description"], parent=d.get("parent", ROOT))
     realm.effect("department_set_policy", department=name, **policy(d))
@@ -754,7 +779,7 @@ def take_department(d):
             seat["headcount"] = max(seat["headcount"], int(now["filled"]))
             realm.effect("position_edit", position=now["id"], profile=now["id"], status="open", **seat)
     for seat in there:
-        realm.effect("position_edit", position=seat, profile="member", status="frozen")
+        realm.effect("position_edit", position=seat, profile="member", salary=0, status="frozen")
 
 
 def definition(d):
@@ -765,7 +790,7 @@ def definition(d):
 
 
 def update_department(d):
-    old, new = (realm.memory.get("departments") or {}).get(d["name"]), definition(d)
+    old, new = (remembered().get("departments") or {}).get(d["name"]), definition(d)
     found = realm.call("department_get", department=d["name"])
     there = {p["id"]: p for p in found["positions"]}
     before = after = sum(p["headcount"] for p in there.values() if p["status"] != "closed")
@@ -773,7 +798,10 @@ def update_department(d):
     given, taken = set(new["permissions"]) - set(was["permissions"]), set(was["permissions"]) - set(new["permissions"])
     for title in new["seats"]:  # a seat the realm made for itself keeps the permissions it chose
         profile = key(d["name"], title)
-        if there.get(profile, {}).get("profile") != profile:
+        gives = there.get(profile, {}).get("profile")
+        if old is None and gives == "member" and there[profile]["status"] != "closed":  # another codex took its powers
+            realm.effect("position_edit", position=profile, profile=profile)
+        elif gives != profile:
             continue
         has = set(realm.call("profile_get", profile=profile)["allowed_to"])
         if (has | given) - taken != has:
@@ -814,7 +842,7 @@ def set_voting_rules():
     """Set the rules that are as the last version left them, or, at first, that nobody has set. The founder's choice of
     codex sets them in setup. After the launch they take a vote of their own, beside the one on the new version: the rules
     of a people's vote change by that vote."""
-    left = realm.memory.get("voting") or {"voting_window": 7 * DAY}  # a realm starts with a week and no other rule
+    left = remembered().get("voting") or {"voting_window": 7 * DAY}  # a realm starts with a week and no other rule
     change = {k: v for k, v in voting_rules().items() if realm.voting.get(k) == left.get(k) != v}
     if change and realm.stage == "setup":
         realm.effect("governance_update", **change)
@@ -826,8 +854,7 @@ def set_voting_rules():
 
 
 def remember_version(**more):
-    launched = realm.memory.get("launched") or realm.stage != "setup" and {"handed_over": False}
-    realm.remember({**realm.memory, **more, "launched": launched, "departments": {d["name"]: definition(d) for d in DEPARTMENTS},
+    realm.remember({**remembered(), **more, "launched": realm.stage != "setup", "departments": {d["name"]: definition(d) for d in DEPARTMENTS},
                     "voting": voting_rules()})
 
 
@@ -868,7 +895,7 @@ def init(args):
 
 @hook
 def on_stage_change(args):
-    if launch(hand_over=True):
+    if launch():
         take_over()
     return enter(args.get("stage"))
 

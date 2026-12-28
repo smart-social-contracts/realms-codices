@@ -123,11 +123,11 @@ def billed_in_turns(codex, places):
 
 
 def test_agora_beta_starts_the_billing_the_payroll_and_the_follow_up():
-    _, effects = run("agora", "on_stage_change", {"stage": "beta"}, memory={"voting": {}})
+    _, effects = run("agora", "on_stage_change", {"stage": "beta"}, memory={"voting": {}, "launched": True})
     assert ops(effects) == ["department_set_policy", "codex_remember"] + 3 * ["codex_task_schedule"]
     assert [a for op, a in effects if op == "codex_task_schedule"] == [
         {"hook": h, "every": 3600} for h in ("bill_beta", "pay_salaries", "collect_taxes")]
-    assert run("agora", "on_stage_change", {"stage": "production"})[1] == [VOTES]
+    assert run("agora", "on_stage_change", {"stage": "production"}, memory={"launched": True})[1] == [VOTES]
 
 
 def test_agora_bills_members_but_not_admins():
@@ -556,6 +556,25 @@ def test_dominion_seats_at_the_launch_who_founded_the_realm():
     _, effects = run("dominion", "on_stage_change", {"stage": "alpha"}, memory={"departments": {"Government": {}}})
     assert [a for op, a in effects if op == "appoint"] == [{"position": "government.head_of_government", "user": "founder"}]
     assert ["profile_edit", {"profile": "member", "allowed_to": ["user.view"]}] in effects  # and nobody else votes
+
+
+@pytest.mark.parametrize("before, after, billed", [
+    (3, 1, ["2026-10", "2027-01", "2027-02"]), (6, 1, ["2026-07", "2027-01", "2027-02"]),
+    (12, 1, ["2026", "2027-01", "2027-02"]), (1, 3, ["2026-10", "2027-01"]), (1, 12, ["2026-10", "2027"]),
+    (3, 3, ["2026-10", "2027-01"]), (1, 1, ["2026-10", "2026-11", "2026-12", "2027-01", "2027-02"])])
+def test_syntropia_bills_no_month_twice_when_the_city_changes_the_tax_period(before, after, billed):
+    config, hook = manifest("syntropia"), hooks("syntropia")["bill_taxes"]
+    memory, seen = {"taxes": {"voted": True}}, []
+    for months, today in ((before, "2026-10-05"), (after, "2026-10-20"), (after, "2026-11-05"), (after, "2026-12-05"),
+                          (after, "2027-01-05"), (after, "2027-02-05")):
+        out = hook({}, {"config": {**config, "taxes": {**config["taxes"], "period_months": months}}, "memory": memory,
+                        "realm": {"status": "beta"}, "today": today, "now": 0})
+        for op, args in out["effects"]:
+            if op == "tax_assess":
+                seen.append(args["period"])
+            else:  # the realm answers that the page was the last one
+                memory = {"taxes": {**args["memory"], "next": "", "count": "4"}}
+    assert seen == billed
 
 
 def test_syntropia_onboarding_needs_no_outside_verifier():

@@ -5,18 +5,18 @@
 # for everyone it counts, and more yes than no pass it. What the Government decides as a department ends with its majority.
 #
 # Not taken from a country: with nobody in the Government, nobody could ever decide again, and the realm's money would be
-# locked. The citizens then have their vote until somebody sits there. The same when the Government proposes nothing for a
+# locked. The citizens then have their vote until somebody sits there. The same when the Government votes on nothing for a
 # year, as the realm tells a codex how many seats are taken but not whether those who sit there are banned, or lost their
-# keys. It ends with a proposal in the Government or one to seat somebody there.
+# keys. It ends when a minister votes in the Government again, or when the realm seats a new one.
 
 from ggg_sdk import hook, realm
 
 from .departments import GOVERNMENT
 from .launch import VOTING
 from .seats import key_of
-from .settings import DAY, EVERY, older
+from .settings import DAY, EVERY
 
-HEAD = key_of(GOVERNMENT, GOVERNMENT["positions"][0])
+SEATS = [key_of(GOVERNMENT, p) for p in GOVERNMENT["positions"]]  # its head first
 SILENT = 365 * DAY
 
 
@@ -27,33 +27,36 @@ def take_over():
         members = [u for u in realm.call("user_list", count=100)["users"] if u.get("status") == "active"]
         first = [u for u in members if "admin" in u.get("profiles", [])] or members
         for user in first[:1]:
-            realm.effect("appoint", position=HEAD, user=user["id"])
+            realm.effect("appoint", position=SEATS[0], user=user["id"])
             sits = True
     citizens_vote(not sits)
     realm.schedule(watch_the_government, EVERY)
 
 
 def seated():
-    """Whether somebody sits in the Government. A vote may have deleted it."""
+    """Whether somebody sits in the Government, in a seat of this codex: another gives no vote. A vote may have deleted it."""
     if GOVERNMENT["name"] not in {d["id"] for d in realm.every("department_list", "departments")}:
         return False
-    return any(int(p["filled"]) for p in realm.call("department_get", department=GOVERNMENT["name"])["positions"])
+    return any(int(p["filled"]) for p in realm.call("department_get", department=GOVERNMENT["name"])["positions"]
+               if p["id"] in SEATS)
 
 
 def acts():
-    """Whether the Government did something in the last year: only its members propose, unless the citizens do for now."""
+    """Whether the Government did something in the last year, the first after the launch aside."""
     a_year_ago = "%04d%s" % (int(realm.today[:4]) - 1, realm.today[4:])
-    if max((realm.info.get("stages") or {"": realm.today}).values()) > a_year_ago:
+    if min((realm.info.get("stages") or {"": realm.today}).values()) > a_year_ago:
         return True
     latest = realm.call("proposal_list", newest_first=True, count=50)["proposals"]
-    return any(p["opens_at"] and int(p["opens_at"]) > realm.now - SILENT for p in latest
-               if not realm.memory.get("lent") or p["department"] == GOVERNMENT["name"] or seats_a_minister(p))
+    return any(shows_a_minister(p) for p in latest if p["opens_at"] and int(p["opens_at"]) > realm.now - SILENT)
 
 
-def seats_a_minister(proposal):
-    action = proposal.get("action") or {}
-    return action.get("op") == "appoint" and action["args"]["position"] in [key_of(GOVERNMENT, p)
-                                                                            for p in GOVERNMENT["positions"]]
+def shows_a_minister(proposal):
+    """Whether it was voted by the Government or, while the citizens vote too, voted inside it or seated somebody there."""
+    action, tally = proposal.get("action") or {}, proposal.get("tally") or {}
+    if any(int(tally.get(k) or 0) for k in ("yes", "no", "abstain")) and (
+            not realm.memory.get("lent") or proposal["department"] == GOVERNMENT["name"]):
+        return True
+    return proposal["status"] == "executed" and action.get("op") == "appoint" and action["args"]["position"] in SEATS
 
 
 def citizens_vote(yes):
@@ -72,6 +75,6 @@ def citizens_vote(yes):
 
 @hook
 def watch_the_government(args):
-    if realm.stage != "setup" and not older():
+    if realm.stage != "setup" and not realm.memory.get("older"):
         citizens_vote(not (seated() and acts()))
     return {}

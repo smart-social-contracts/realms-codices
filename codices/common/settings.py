@@ -31,10 +31,18 @@ def fee(name, otherwise=0):
     return amount if realm.units(amount) > 0 else 0
 
 
+def remembered():
+    """What the codex remembers when it is installed. After the launch, nothing of a realm that had only tried it in setup:
+    the realm launched on another codex."""
+    tried = realm.stage != "setup" and realm.memory.get("launched") is False
+    return {} if tried else realm.memory
+
+
 def older():
-    """Whether the realm launched without this codex, or with its version 1. Then it keeps what it had until it votes
-    otherwise: what restricts rights does not reach back (CE Art. 9.3), and nobody voted here for what a new realm starts with."""
-    return bool(realm.memory.get("older") or realm.stage != "setup" and not realm.memory.get("departments"))
+    """When the codex is installed: whether the realm launched without it, or with its version 1. Then it keeps what it had
+    until it votes otherwise: what restricts rights does not reach back (CE Art. 9.3), and nobody voted here for what a new
+    realm starts with."""
+    return bool(remembered().get("older") or realm.stage != "setup" and not remembered().get("departments"))
 
 
 def name_and_registration(name):

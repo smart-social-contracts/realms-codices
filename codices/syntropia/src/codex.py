@@ -23,7 +23,7 @@ from .taxes import bill_taxes, start_taxes
 
 @hook
 def on_stage_change(args):
-    if launch(hand_over=True):
+    if launch():
         start_counting()
         start_taxes()
     return enter(args.get("stage"))

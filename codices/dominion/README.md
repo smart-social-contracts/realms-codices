@@ -39,10 +39,12 @@ Administration       the root department, which every realm starts with: here, a
 - **The judges** are named, paid and removed by the Government. Each needs a seat in Justice (`appoint`) and then one in a
   court (`judge_appoint`, a vote of the whole realm).
 - **Joining** takes an invitation, which any minister gives. From the launch on it makes a citizen and gives no role,
-  whoever made it. One to a seat takes a vote, except those the founder made in setup, which stay valid until revoked.
+  whoever made it; a citizen who uses another one loses any role a vote gave them. An invitation to a seat takes a vote,
+  except those the founder made in setup, which stay valid until revoked.
 - **With nobody in the Government** nobody could decide ever again, so the citizens have their vote until somebody sits
-  there. The same if the Government proposes nothing for a year, as its members may be banned or have lost their keys: its
-  next proposal, filed in the department Government, ends it. The realm looks every hour.
+  there. The same if the Government votes on nothing for a year, as its members may be banned or have lost their keys. It
+  ends when a minister votes on a proposal of the department Government, or when the citizens have seated a new minister.
+  The realm looks every hour.
 - **Letting the citizens vote:** the Government can give them `proposal.create` and `proposal.vote` in the profile `member`,
   and the codex leaves that alone.
 
@@ -69,12 +71,13 @@ own (`governance_update`).
 
 ## Another codex before this one
 
-- **In setup** the founder can try several codices. The departments of the others stay, and at the launch their seats lose
-  their powers, as do those of departments the founder made. The Government can give powers back by a vote.
+- **In setup** the founder can try several codices. At the launch every seat of the Government and of Justice gives what
+  this codex says, and all others, of another codex or made by the founder, give nothing. The Government can give powers
+  by a vote.
 - **After the launch**, a realm that ran version 1, which was a direct democracy with no departments, or another codex keeps
   its citizens' vote, its administrators and its voting rules: who voted for this version did not vote to lose the vote. It
-  gets the Government and the judges as departments with empty seats, the monthly fee, the salaries and the follow-up of
-  late payments. Version 1 billed in DOM whatever the realm's currency was; version 2 bills in the realm's.
+  gets the Government and the judges, the monthly fee, the salaries and the follow-up of late payments. A Government that it
+  has already, such as Agora's, keeps its members and its place under Parliament. Version 1 billed in DOM whatever the realm's currency was; version 2 bills in the realm's.
 
 ## Usage
 

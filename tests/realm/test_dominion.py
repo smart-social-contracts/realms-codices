@@ -2,7 +2,7 @@
 
 import pytest
 from api import setup
-from ggg import CodexMemory, Court, Department, Proposal, Realm, User, UserProfile
+from ggg import CodexMemory, Court, Department, Member, Proposal, Realm, User, UserProfile
 from kit import denied, fire_timers, later, ok, rows
 from town import (DAY, FOUNDER, fire, found, give, healthy, holders, invoices, join, package, pay, propose, run, standing,
                   vote)
@@ -151,9 +151,30 @@ def test_a_government_silent_for_a_year_lends_the_citizens_their_vote_until_it_a
     assert propose("ana", *CITIZENS, op="realm_configure", manifesto="Bread") == "executed"
     run("watch_the_government")
     assert citizens_vote()  # what the citizens propose is not an act of the Government
-    ok("proposal_create", "gina", title="We are here", department="Government")
+    here = ok("proposal_create", "gina", title="We are here", department="Government")["proposal"]
+    run("watch_the_government")
+    assert citizens_vote()
+    ok("proposal_vote", "gina", proposal=here, choice="yes")
     run("watch_the_government")
     assert not citizens_vote() and healthy()
+
+
+def test_the_citizens_keep_the_vote_until_they_have_seated_a_new_government(realm):
+    for name in MINISTERS:
+        Member[name].status = "banned"
+    later(370 * DAY)
+    run("watch_the_government")
+    assert propose("ana", *CITIZENS, op="realm_stage_set", stage="beta") == "executed"
+    run("watch_the_government")
+    assert citizens_vote()  # that the realm entered another stage is no act of the Government
+    head = {"op": "appoint", "args": {"position": "government.head_of_government", "user": "ana"}}
+    for choice, ends in (("no", "rejected"), ("yes", "executed")):
+        asked = ok("proposal_create", "ana", title="Me", action=head)["proposal"]
+        ok("proposal_vote", "ana", proposal=asked, choice="yes")
+        run("watch_the_government")
+        assert citizens_vote() and vote(asked, *CITIZENS[1:], choice=choice) == ends
+    run("watch_the_government")
+    assert not citizens_vote() and holders("Government") == {*MINISTERS, "ana"} and healthy()
 
 
 def test_a_fee_of_nothing_is_not_billed_and_one_raised_later_is():
@@ -182,8 +203,41 @@ def test_a_quarter_launched_in_the_stage_of_its_capital_is_handed_over_too(monke
     assert memory["launched"] and memory["billing"] and memory["lent"] == []
 
 
-def test_a_realm_that_replaces_dominion_gives_its_citizens_their_vote_back(realm):
-    assert propose("gina", *MINISTERS, op="codex_install", **package("syntropia")) == "executed"
+def test_who_holds_a_seat_of_a_codex_tried_before_is_not_the_government():
+    found("agora")
+    join("ana")
+    ok("appoint", FOUNDER, position="government.prime_minister", user=FOUNDER)
+    assert ok("codex_install", FOUNDER, **package("dominion"))["init"]["ok"]
+    ok("setup_launch", FOUNDER)
+    seats = {p.id: ({a.user for a in p.appointments}, int(p.salary)) for p in Department["Government"].positions}
+    assert seats["government.head_of_government"][0] == {FOUNDER} and seats["government.prime_minister"] == ({FOUNDER}, 0)
+    assert not citizens_vote() and healthy()
+
+
+@pytest.mark.parametrize("launched", ["agora", "syntropia"])
+def test_a_dominion_tried_in_setup_and_adopted_after_the_launch_takes_no_vote(launched):
+    found("dominion")
+    assert ok("codex_install", FOUNDER, **package(launched))["init"]["ok"]
+    for name in CITIZENS:
+        join(name)
+        pay(name, "deposit")
+    ok("setup_launch", FOUNDER)
+    later(60)
+    assert propose("ana", *CITIZENS, op="codex_install", **package("dominion")) == "executed"
+    assert propose("ana", *CITIZENS, op="appoint", position="government.minister", user="ben") == "executed"
+    run("watch_the_government", 2)
+    assert citizens_vote() and healthy() and rows(CodexMemory)
+    # One minister's invitation gives no role there either.
+    code = ok("invite_create", "ben", code="N" * 20, profile="government.minister")["invite"]["code"]
+    ok("realm_join", "nora", code=code)
+    assert {p.id for p in User["nora"].profiles} == {"member"}
+
+
+@pytest.mark.parametrize("codex, rights", [("syntropia", set()), ("syntropia", {"proposal.create"}), ("agora", set())])
+def test_a_realm_that_replaces_dominion_gives_its_citizens_their_vote_back(realm, codex, rights):
+    member = UserProfile["member"]
+    member.allowed_to = sorted({*member.allowed_to, *rights})
+    assert propose("gina", *MINISTERS, op="codex_install", **package(codex)) == "executed"
     assert citizens_vote() and healthy() and holders("Government") == set(MINISTERS)  # it takes no office from anybody
     later(60)
     assert propose("ana", *CITIZENS, *MINISTERS, op="department_expel", department="Government", user="gina") == "executed"
