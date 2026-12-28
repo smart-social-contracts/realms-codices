@@ -57,7 +57,7 @@ by a vote. A ZK passport is optional: a city that wants it installs the `passpor
   joins later pays the fee from the next month on.
 
 A tax policy that a vote adopts is billed for the current period (`taxes.period_months`) to who is a citizen then, and a
-later one from the next period on. If the city changes how long a period is, the new length starts when what is billed ends. One that the founder adopts in setup is billed only once the citizens have voted on a tax policy.
+later one from the next period on. If the city changes how long a period is, the first one that no bill covers yet is billed next. One that the founder adopts in setup is billed only once the citizens have voted on a tax policy.
 
 ## Settings
 

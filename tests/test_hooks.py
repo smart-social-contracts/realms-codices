@@ -561,7 +561,8 @@ def test_dominion_seats_at_the_launch_who_founded_the_realm():
 @pytest.mark.parametrize("before, after, billed", [
     (3, 1, ["2026-10", "2027-01", "2027-02"]), (6, 1, ["2026-07", "2027-01", "2027-02"]),
     (12, 1, ["2026", "2027-01", "2027-02"]), (1, 3, ["2026-10", "2027-01"]), (1, 12, ["2026-10", "2027"]),
-    (3, 3, ["2026-10", "2027-01"]), (1, 1, ["2026-10", "2026-11", "2026-12", "2027-01", "2027-02"])])
+    (3, 3, ["2026-10", "2027-01"]), (3, 5, ["2026-10", "2027-01"]),
+    (4, 3, ["2026-09", "2027-01"]), (2, 5, ["2026-09", "2026-11", "2027-01"]), (5, 2, ["2026-06", "2026-11", "2027-01"]), (1, 1, ["2026-10", "2026-11", "2026-12", "2027-01", "2027-02"])])
 def test_syntropia_bills_no_month_twice_when_the_city_changes_the_tax_period(before, after, billed):
     config, hook = manifest("syntropia"), hooks("syntropia")["bill_taxes"]
     memory, seen = {"taxes": {"voted": True}}, []

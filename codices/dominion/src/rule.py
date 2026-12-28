@@ -46,8 +46,19 @@ def acts():
     a_year_ago = "%04d%s" % (int(realm.today[:4]) - 1, realm.today[4:])
     if min((realm.info.get("stages") or {"": realm.today}).values()) > a_year_ago:
         return True
-    latest = realm.call("proposal_list", newest_first=True, count=50)["proposals"]
-    return any(shows_a_minister(p) for p in latest if p["opens_at"] and int(p["opens_at"]) > realm.now - SILENT)
+    return any(shows_a_minister(p) for p in proposals_of_the_year())
+
+
+def proposals_of_the_year():
+    """The newest first, and all of them: whoever files many does not hide the others."""
+    place = {}
+    while place is not None:
+        page = realm.call("proposal_list", newest_first=True, count=100, **place)
+        for p in page["proposals"]:
+            if p["opens_at"] and int(p["opens_at"]) < realm.now - SILENT:
+                return
+            yield p
+        place = {"from": page["next"]} if page.get("next") else None
 
 
 def shows_a_minister(proposal):

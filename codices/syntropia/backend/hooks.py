@@ -645,13 +645,13 @@ def arrives(user):
     return found.get("joined_at", realm.now) >= realm.now
 
 
-def let_members_vote():
-    """In a realm that launched on another codex, and whose members do not vote, as Dominion leaves them: in this codex the
-    whole realm decides, so they do again. Only once, when the realm changes to this codex."""
+def let_members(*rights):
+    """In a realm that launched on another codex, and whose members lack one of ``rights``, as Dominion leaves them: in this
+    codex the whole realm decides, so they vote again. Only once, when the realm changes to this codex."""
     if remembered().get("departments"):
         return
     has = realm.call("profile_get", profile="member")["allowed_to"]
-    if "proposal.vote" not in has:
+    if not set(rights) <= set(has):
         realm.effect("profile_edit", profile="member", allowed_to=has + [p for p in VOTING if p not in has])
 
 
@@ -737,11 +737,11 @@ def start_taxes():
 
 
 def period_of(day):
-    """The tax period of the date ``day``: its year, or the first month of as many as `taxes.period_months` says, and the
-    date the next one starts."""
+    """The tax period of the date ``day``: its name, which is its year or the first month of as many as
+    `taxes.period_months` says, the date it starts and the date the next one does."""
     months, january = int(realm.setting("taxes.period_months", 12)), int(day[:4]) * 12
     start = january + (number(day) - january) // months * months
-    return day[:4] if months >= 12 else date(start)[:7], date(min(start + months, january + 12))
+    return date(start)[:4 if months >= 12 else 7], date(start), date(min(start + months, january + 12))
 
 
 @hook
@@ -753,8 +753,8 @@ def bill_taxes(args):
             return {"voted": False}
         kept = {"voted": True}
         realm.effect("codex_remember", part="taxes", memory=kept)
-    (period, until), last = period_of(realm.today), kept.get("period")
-    if last and (realm.today < kept["until"] or period < last):  # billed already, however long a period is by now
+    (period, start, until), last = period_of(realm.today), kept.get("period")
+    if last and start < kept["until"]:  # billed already, at least in part, where the city changed how long a period is
         period, until = last, kept["until"]
     # What the realm answered in the last run, as text: with no number in ``next`` that page was the last one or, with none
     # in ``count`` either, it failed. Then the period starts again: the realm skips whoever is billed for it already.
@@ -915,7 +915,7 @@ def init(args):
     remember_version(older=keeps)
     if launched:
         vote_together()
-        let_members_vote()
+        let_members("proposal.create", "proposal.vote")
         start_counting()
         if not keeps:  # there, Economy bills the taxes
             start_taxes()

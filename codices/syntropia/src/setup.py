@@ -5,7 +5,7 @@ from ggg_sdk import hook, realm
 from .billing import start_billing
 from .debts import start_collecting
 from .growth import start_counting
-from .launch import let_members_vote
+from .launch import let_members
 from .newcomers import NAME
 from .payroll import start_payroll
 from .settings import BILLING, name_and_registration, older, vote_together
@@ -27,7 +27,7 @@ def init(args):
     remember_version(older=keeps)
     if launched:
         vote_together()
-        let_members_vote()
+        let_members("proposal.create", "proposal.vote")
         start_counting()
         if not keeps:  # there, Economy bills the taxes
             start_taxes()

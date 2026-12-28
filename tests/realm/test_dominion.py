@@ -159,6 +159,15 @@ def test_a_government_silent_for_a_year_lends_the_citizens_their_vote_until_it_a
     assert not citizens_vote() and healthy()
 
 
+def test_many_proposals_do_not_hide_what_the_government_voted(realm):
+    later(370 * DAY)
+    assert decided("gina", "realm_configure", *MINISTERS, manifesto="Obey") == "executed"
+    for i in range(110):
+        ok("proposal_create", "hugo", title=f"Noise {i}")
+    run("watch_the_government")
+    assert not citizens_vote() and healthy()
+
+
 def test_the_citizens_keep_the_vote_until_they_have_seated_a_new_government(realm):
     for name in MINISTERS:
         Member[name].status = "banned"
@@ -233,7 +242,8 @@ def test_a_dominion_tried_in_setup_and_adopted_after_the_launch_takes_no_vote(la
     assert {p.id for p in User["nora"].profiles} == {"member"}
 
 
-@pytest.mark.parametrize("codex, rights", [("syntropia", set()), ("syntropia", {"proposal.create"}), ("agora", set())])
+@pytest.mark.parametrize("codex, rights", [("syntropia", set()), ("syntropia", {"proposal.create"}),
+                                           ("syntropia", {"proposal.vote"}), ("agora", set())])
 def test_a_realm_that_replaces_dominion_gives_its_citizens_their_vote_back(realm, codex, rights):
     member = UserProfile["member"]
     member.allowed_to = sorted({*member.allowed_to, *rights})

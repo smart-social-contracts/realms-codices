@@ -613,13 +613,13 @@ def arrives(user):
     return found.get("joined_at", realm.now) >= realm.now
 
 
-def let_members_vote():
-    """In a realm that launched on another codex, and whose members do not vote, as Dominion leaves them: in this codex the
-    whole realm decides, so they do again. Only once, when the realm changes to this codex."""
+def let_members(*rights):
+    """In a realm that launched on another codex, and whose members lack one of ``rights``, as Dominion leaves them: in this
+    codex the whole realm decides, so they vote again. Only once, when the realm changes to this codex."""
     if remembered().get("departments"):
         return
     has = realm.call("profile_get", profile="member")["allowed_to"]
-    if "proposal.vote" not in has:
+    if not set(rights) <= set(has):
         realm.effect("profile_edit", profile="member", allowed_to=has + [p for p in VOTING if p not in has])
 
 
@@ -695,8 +695,19 @@ def acts():
     a_year_ago = "%04d%s" % (int(realm.today[:4]) - 1, realm.today[4:])
     if min((realm.info.get("stages") or {"": realm.today}).values()) > a_year_ago:
         return True
-    latest = realm.call("proposal_list", newest_first=True, count=50)["proposals"]
-    return any(shows_a_minister(p) for p in latest if p["opens_at"] and int(p["opens_at"]) > realm.now - SILENT)
+    return any(shows_a_minister(p) for p in proposals_of_the_year())
+
+
+def proposals_of_the_year():
+    """The newest first, and all of them: whoever files many does not hide the others."""
+    place = {}
+    while place is not None:
+        page = realm.call("proposal_list", newest_first=True, count=100, **place)
+        for p in page["proposals"]:
+            if p["opens_at"] and int(p["opens_at"]) < realm.now - SILENT:
+                return
+            yield p
+        place = {"from": page["next"]} if page.get("next") else None
 
 
 def shows_a_minister(proposal):

@@ -689,13 +689,13 @@ def arrives(user):
     return found.get("joined_at", realm.now) >= realm.now
 
 
-def let_members_vote():
-    """In a realm that launched on another codex, and whose members do not vote, as Dominion leaves them: in this codex the
-    whole realm decides, so they do again. Only once, when the realm changes to this codex."""
+def let_members(*rights):
+    """In a realm that launched on another codex, and whose members lack one of ``rights``, as Dominion leaves them: in this
+    codex the whole realm decides, so they vote again. Only once, when the realm changes to this codex."""
     if remembered().get("departments"):
         return
     has = realm.call("profile_get", profile="member")["allowed_to"]
-    if "proposal.vote" not in has:
+    if not set(rights) <= set(has):
         realm.effect("profile_edit", profile="member", allowed_to=has + [p for p in VOTING if p not in has])
 
 
@@ -875,7 +875,7 @@ def init(args):
     remember_version()
     if realm.stage != "setup":
         vote_together()
-        let_members_vote()
+        let_members("proposal.vote")
     if realm.stage in BILLING:
         start_payroll()
         start_collecting()

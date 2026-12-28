@@ -19,11 +19,11 @@ def start_taxes():
 
 
 def period_of(day):
-    """The tax period of the date ``day``: its year, or the first month of as many as `taxes.period_months` says, and the
-    date the next one starts."""
+    """The tax period of the date ``day``: its name, which is its year or the first month of as many as
+    `taxes.period_months` says, the date it starts and the date the next one does."""
     months, january = int(realm.setting("taxes.period_months", 12)), int(day[:4]) * 12
     start = january + (number(day) - january) // months * months
-    return day[:4] if months >= 12 else date(start)[:7], date(min(start + months, january + 12))
+    return date(start)[:4 if months >= 12 else 7], date(start), date(min(start + months, january + 12))
 
 
 @hook
@@ -35,8 +35,8 @@ def bill_taxes(args):
             return {"voted": False}
         kept = {"voted": True}
         realm.effect("codex_remember", part="taxes", memory=kept)
-    (period, until), last = period_of(realm.today), kept.get("period")
-    if last and (realm.today < kept["until"] or period < last):  # billed already, however long a period is by now
+    (period, start, until), last = period_of(realm.today), kept.get("period")
+    if last and start < kept["until"]:  # billed already, at least in part, where the city changed how long a period is
         period, until = last, kept["until"]
     # What the realm answered in the last run, as text: with no number in ``next`` that page was the last one or, with none
     # in ``count`` either, it failed. Then the period starts again: the realm skips whoever is billed for it already.
