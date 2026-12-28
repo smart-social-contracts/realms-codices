@@ -50,12 +50,11 @@ Time control replaces the waiting periods the browser suite had to sit out.
 
 - Agora: joining without an invite is refused; no invoice on join; the seeded
   departments exist; a position invite code grants that position's seat only.
-- Dominion: no departments are seeded; registration issues an initial invoice and
-  a welcome notice asking for it to be paid. The realm does not hold membership
-  back for the payment or for a passport.
-- Syntropia: joining without an invite is refused; a member invite admits a
-  citizen and bills the deposit; it never offers the admin profile; the seeded
-  departments exist; a position invite code grants that position's seat only.
+- Dominion: joining without an invite is refused; no invoice on join; the founder
+  heads the Government from the launch; a citizen can neither propose nor vote.
+- Syntropia: joining without an invite is refused; a member invite bills the
+  deposit, and the vote comes with its payment; from the launch on nobody holds
+  the admin profile; Registry and Justice exist and decide nothing.
 
 ## Report format
 

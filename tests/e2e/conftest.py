@@ -126,6 +126,29 @@ class Realm:
         self.ledger.mint(self.id, int(invoice["amount"]), bytes.fromhex(invoice["pay_to"]["subaccount"]))
         assert self.ok("invoice_check", name, invoice=invoice["id"])["status"] == "paid"
 
+    def invoices(self, name, reason=None):
+        rows = self.read("my_invoices", name)["invoices"]
+        return [i for i in rows if reason is None or i["reason"] == reason]
+
+    def give(self, fund, amount):
+        """Put ``amount`` in ``fund``, in the books and on the ledger."""
+        self.ledger.mint(self.id, amount)
+        printed = self.canister.shell(f"from ggg import Fund\nf = Fund[{fund!r}]\n"
+                                      f"f.balances = {{**f.balances, 'TEST': f.balances.get('TEST', 0) + {amount}}}")
+        assert "Traceback" not in printed, printed
+
+    def hours(self, count):
+        """Let ``count`` hours pass, one at a time: in each the realm runs the payroll, whose payments call the ledger."""
+        for _ in range(count):
+            self.canister.wait(3600)
+            for _ in range(60):
+                self.canister.pic.tick()
+
+    def healthy(self):
+        out = self.read("codex_status")
+        assert out["healthy"], out.get("problem")
+        return True
+
     def vote(self, decides, voters, op, **args):
         """The first of ``voters`` calls ``op``, which the department ``decides`` puts to a vote, and they vote until it is decided; ``""`` is the whole realm."""
         proposal = self.ok(op, voters[0], **args)["proposal"]

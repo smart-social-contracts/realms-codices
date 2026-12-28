@@ -21,7 +21,8 @@ USERS = [{"id": "alice", "status": "active", "profiles": ["member"]},
          {"id": "founder", "status": "active", "profiles": ["member", "admin"]}]
 READS = {"user_list": lambda count=100, **window: {"users": USERS[window.get("from", 1) - 1:], "next": None},
          "department_list": {"departments": [{"id": "Administration"}], "next": None},
-         "department_get": {"department": {"policy": {"m": 1, "n": 1, "quorum": 0, "veto": []}}, "positions": []}}
+         "department_get": {"department": {"policy": {"m": 1, "n": 1, "quorum": 0, "veto": []}}, "positions": []},
+         "profile_get": {"id": "member", "allowed_to": ["proposal.create", "proposal.vote", "user.view"]}}
 
 
 READS_AT_START = dict(READS)
@@ -136,20 +137,20 @@ def test_agora_bills_members_but_not_admins():
     assert effects[0][1]["payer"] == effects[2][1]["recipient"] == "User:alice"
 
 
-@pytest.mark.parametrize("codex", ["agora", "syntropia"])
+@pytest.mark.parametrize("codex", ["agora", "dominion", "syntropia"])
 @pytest.mark.parametrize("size", [1, 2, 3, 99, 100, 101, 250, 1000])
 def test_beta_bills_every_member_once_a_page_at_a_time(codex, size, monkeypatch):
     rows = [(place, "m%d" % place) for place in range(1, size + 1)]
     monkeypatch.setitem(READS, "user_list", members_list(*rows))
     _, effects = run(codex, "on_stage_change", {"stage": "beta"})
     places = next(a["memory"]["billing"] for op, a in effects if op == "codex_remember")
-    assert places == {"next": 1, "last": size}
+    assert (places["next"], places["last"]) == (1, size)
     turns = billed_in_turns(codex, places)
     assert [who for turn in turns for who in turn] == [who for _, who in rows]
     assert max(map(len, turns)) <= 100
 
 
-@pytest.mark.parametrize("codex", ["agora", "syntropia"])
+@pytest.mark.parametrize("codex", ["agora", "dominion", "syntropia"])
 def test_who_joins_after_beta_is_not_billed_for_it(codex, monkeypatch):
     """They got the invoice of who joins. Some of the places before them are of members who left."""
     before = [(place, "old%d" % place) for place in range(1, 181) if place % 3]
@@ -164,15 +165,15 @@ def test_who_joins_after_beta_is_not_billed_for_it(codex, monkeypatch):
 VOTES = ["department_set_policy", {"department": "Administration", "m": 2, "n": 2}]
 
 
-@pytest.mark.parametrize("codex", ["agora", "syntropia"])
+@pytest.mark.parametrize("codex", ["agora", "dominion", "syntropia"])
 def test_what_the_whole_realm_decides_is_put_to_a_vote_from_the_launch_on(codex, monkeypatch):
     """Left at the 1 of 1 a realm starts with, any one member of Parliament would change the voting rules alone."""
-    assert run(codex, "on_stage_change", {"stage": "alpha"})[1] == [VOTES]
+    assert VOTES in run(codex, "on_stage_change", {"stage": "alpha"})[1]
     assert VOTES not in run(codex, "init", status="setup")[1]  # the founder still decides
     assert VOTES in run(codex, "init", status="alpha")[1]
     strict = {"department": {"policy": {"m": 1, "n": 1, "quorum": 5, "veto": []}}, "positions": []}
     monkeypatch.setitem(READS, "department_get", strict)
-    assert run(codex, "on_stage_change", {"stage": "alpha"})[1] == []
+    assert VOTES not in run(codex, "on_stage_change", {"stage": "alpha"})[1]
 
 
 def test_agora_installed_in_a_realm_that_bills_starts_the_payroll():
@@ -541,22 +542,18 @@ def test_nobody_decides_alone_in_a_department_of_version_1_after_the_upgrade(mon
     assert rules_set(memory={"departments": left}) == {}  # a later upgrade: Congress voted 1 of 1 since
 
 
-@pytest.mark.parametrize("name, effects", [("", [["realm_configure", {"name": "Dominion"}]]), ("Neo City", [])])
-def test_dominion_names_only_a_realm_without_a_name(name, effects):
-    assert run("dominion", "init", name=name) == ({"codex": "dominion"}, effects)
+def test_dominion_bills_who_joins_from_beta_on_in_the_currency_its_founder_chose():
+    _, effects = run("dominion", "on_user_register", {"user": "bob"})
+    assert ops(effects) == ["notification_send"] and "Government decides" in effects[0][1]["body"]
+    _, effects = run("dominion", "on_user_register", {"user": "bob"}, status="beta", accounting_currency="EUR")
+    (_, invoice), _, (_, notice) = effects
+    assert (invoice["symbol"], invoice["amount"], notice["recipient"]) == ("EUR", 100_000_000, "User:bob")
 
 
-def test_dominion_invoices_in_its_own_currency():
-    _, ((op, invoice), _) = run("dominion", "on_user_register", {"user": "bob"})
-    assert (op, invoice["symbol"], invoice["amount"]) == ("invoice_create", "DOM", 100_000_000)
-
-
-def test_dominion_sends_no_one_to_an_extension_it_does_not_install():
-    assert "passport_verification" not in manifest("dominion").get("dependencies", [])
-    _, (_, (op, notice)) = run("dominion", "on_user_register", {"user": "bob"})
-    asked, optional = notice["body"].split("\n\n")
-    assert op == "notification_send" and "registration invoice" in asked and "Passport" not in asked
-    assert optional.startswith("If this realm offers *Passport Verification*")
+def test_dominion_seats_at_the_launch_who_founded_the_realm():
+    _, effects = run("dominion", "on_stage_change", {"stage": "alpha"})
+    assert [a for op, a in effects if op == "appoint"] == [{"position": "government.head_of_government", "user": "founder"}]
+    assert ["profile_edit", {"profile": "member", "allowed_to": ["user.view"]}] in effects  # and nobody else votes
 
 
 def test_syntropia_onboarding_needs_no_outside_verifier():
@@ -564,9 +561,18 @@ def test_syntropia_onboarding_needs_no_outside_verifier():
     declared = manifest("syntropia")
     assert "passport_verification" not in declared["dependencies"]
     assert not {"passport_zk", "passport_verified"} & set(declared["onboarding"]["identity_requirements"])
-    _, (_, (op, notice)) = run("syntropia", "on_user_register", {"user": "bob"})
-    steps = notice["body"].split("\n\n")[1]
-    assert op == "notification_send" and "Pay your deposit" in steps and "Passport" not in steps
+    result, effects = run("syntropia", "on_user_register", {"user": "bob"})
+    assert ops(effects) == ["invoice_create", "user_set_status", "notification_send"] and result == {"invoice": "$eff:0:invoice"}
+    assert effects[1][1] == {"user": "bob", "status": "suspended", "reason": "deposit"}
+    assert "pay your deposit" in effects[2][1]["body"] and "Passport" not in effects[2][1]["body"]
+
+
+def test_syntropia_admits_who_paid_the_deposit_and_nobody_suspended_for_something_else(monkeypatch):
+    paid = {"payer": "User:bob", "reason": "deposit", "invoice": "I1", "amount": 1}
+    for reason, done in (("deposit", ["user_set_status", "notification_send"]), ("fraud", [])):
+        monkeypatch.setitem(READS, "member_standing", {"status": "suspended", "reason": reason})
+        assert ops(run("syntropia", "on_invoice_paid", paid)[1]) == done
+    assert run("syntropia", "on_invoice_paid", {**paid, "payer": "Department:Registry"})[1] == []
 
 
 def test_syntropia_init_keeps_registration_by_invitation():
@@ -577,16 +583,7 @@ def test_syntropia_init_keeps_registration_by_invitation():
     assert "realm_configure" not in ops(run("syntropia", "init", name="Neo City")[1])
 
 
-def test_syntropia_deposit_identity_requests_and_quarters():
-    _, effects = run("syntropia", "on_user_register", {"user": "bob"})
-    assert effects[0][1]["amount"] == 1_000_000
-    _, effects = run("syntropia", "on_stage_change", {"stage": "beta"})
-    assert ops(effects)[:3] == ["department_set_policy", "codex_remember", "codex_task_schedule"]
-    assert set(ops(effects)[3:]) == {"payroll_run"}
-    _, effects = run("syntropia", "bill_beta", memory={"billing": {"next": 1, "last": 3}}, status="beta")
-    assert [a["payer"] for op, a in effects if op == "invoice_create"] == ["User:alice"]
-    assert [a["recipient"] for op, a in effects if op == "notification_send" and a["topic"] == "identity"] == [
-        "User:alice", "User:founder"]
+def test_syntropia_sends_a_citizen_to_their_quarter():
     quarters = [{"id": "north", "population": 5}, {"id": "south", "population": 2}]
     assert run("syntropia", "assign_quarter", {"user": "bob", "quarters": quarters})[0] == {"quarter": "south"}
     assert run("syntropia", "assign_quarter", {"user": "bob", "quarters": quarters, "preferred": "north"})[0] == {

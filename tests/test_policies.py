@@ -1,4 +1,4 @@
-"""Who decides in each codex, as its manifest, or for Agora its hooks, declare it: no realm needed.
+"""Who decides in each codex, as its manifest and its hooks declare it: no realm needed.
 
 The realm's own tests (realms-gos tests/ggg/test_our_codices.py) launch each codex and check that the realm applies it.
 """
@@ -7,19 +7,15 @@ import pytest
 from test_hooks import hooks, manifest, run
 
 CODICES = ("agora", "dominion", "syntropia")
-SEEDED = ("agora", "syntropia")  # the codices that seed departments
 # Permissions whose calls the realm does not put to a department's vote, so that one seat would act alone: an invite
 # without a seat, and handing out profiles and roles.
 ALONE = {"invite.manage", "permission.grant", "role.assign", "role.revoke"}
 
 
 def departments(codex):
-    """Those of the manifest's seed and, for Agora, those its hooks create."""
-    seeded = (manifest(codex).get("seed") or {}).get("departments", [])
-    if codex != "agora":
-        return seeded
-    agora = hooks(codex)
-    return seeded + [{**d, "policy": agora["policy"](d)} for d in agora["DEPARTMENTS"]]
+    """Those of the manifest's seed and those its hooks create."""
+    space = hooks(codex)
+    return manifest(codex)["seed"]["departments"] + [{**d, "policy": space["policy"](d)} for d in space["DEPARTMENTS"]]
 
 
 def seats(department):
@@ -37,16 +33,19 @@ def test_the_root_decides_by_a_vote_of_the_whole_realm(codex):
 
 
 @pytest.mark.parametrize("codex", CODICES)
-def test_every_department_decides_by_more_than_one_of_its_seats(codex):
-    for d in departments(codex):
-        if d["name"] != "Administration":
-            assert 2 <= d["policy"]["m"] <= d["policy"]["n"] == seats(d), d["name"]
+def test_a_department_decides_by_more_than_one_of_its_seats_or_not_at_all(codex):
+    """One that decides nothing asks for more votes than it has seats: the department above it decides."""
+    for d in departments(codex)[1:]:
+        m, n = d["policy"]["m"], d["policy"]["n"]
+        assert 2 <= m <= n == seats(d) if d.get("decides", True) else m == n == seats(d) + 1, d["name"]
 
 
 @pytest.mark.parametrize("codex", CODICES)
 def test_no_seat_holds_a_permission_its_department_cannot_put_to_a_vote(codex):
     for d in departments(codex):
-        assert not ALONE & set(d.get("permissions", [])), d["name"]
+        held = ALONE & set(d.get("permissions", []))
+        # Syntropia's registrars invite: who joins with an invitation does not vote before they pay the deposit.
+        assert held == ({"invite.manage"} if (codex, d["name"]) == ("syntropia", "Registry") else set()), d["name"]
 
 
 @pytest.mark.parametrize("codex", CODICES)
@@ -60,7 +59,7 @@ def test_the_voting_rules_lie_within_the_ranges_the_codex_advises(codex):
     assert 0.5 <= m["governance"]["approval_threshold"] < 1  # the realm refuses 1: no yes votes can exceed it
 
 
-@pytest.mark.parametrize("codex", SEEDED)
+@pytest.mark.parametrize("codex", CODICES)
 def test_init_seeds_each_department_with_its_policy(codex):
     _, effects = run(codex, "init", status="setup")
     seeded = {a["department"]: {k: v for k, v in a.items() if k != "department"}

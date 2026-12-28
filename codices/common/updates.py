@@ -1,26 +1,40 @@
-"""What a new version of Agora changes in a realm that already runs an earlier one."""
+"""What a new version of the codex changes in a realm that already runs an earlier one."""
 
 # The realm votes a new version as a whole, so what it changes takes effect, and what it does not change stays as it is.
 # What the realm voted for itself in the meantime also stays: a newer general law does not undo a particular decision
 # (lex posterior generalis non derogat priori speciali, in Spain, Germany and the other civil law countries).
 #
-# For that, Agora remembers what its last version set, and changes only what differs from it and still is as it was left.
-# A realm whose Agora is older than that memory gets the permissions it lacks, and a majority where nobody had set how many
+# For that, the codex remembers what its last version set, and changes only what differs from it and still is as it was left.
+# A realm whose codex is older than that memory gets the permissions it lacks, and a majority where nobody had set how many
 # must agree, which leaves one person to decide.
 
 from ggg_sdk import key, realm
 
+from .courts import COURTS
 from .departments import DEPARTMENTS
-from .seats import ask_for_majority, ours
+from .seats import ask_for_majority, ours, policy
 from .settings import DAY, PERCENT, one_decides
 
-# What version 1 created without saying how many must agree, and this version does not have.
-OLDER = ["Congress", "Civil Registry", "Defense", "Social Security", "Infrastructure"]
+
+def create_departments():
+    """A department's name is its key: the realm refuses a second one of the same name. ``init`` runs again on every
+    install, so those that exist only take what this version changes, and the courts come with Justice."""
+    existing = {d["id"] for d in realm.every("department_list", "departments")}
+    for d in DEPARTMENTS:
+        if d["name"] in existing:
+            update_department(d)
+        else:
+            realm.seed_department({**d, "policy": policy(d)})
+            if "parent" in d:
+                realm.effect("department_edit", department=d["name"], parent=d["parent"])
+    if "Justice" not in existing:
+        realm.seed_courts(COURTS, "Department:Justice")
 
 
 def definition(d):
     """What this version says of a department, as it is remembered."""
     return {"permissions": d["permissions"], "unanimous": d.get("unanimous", False),
+            **({} if d.get("decides", True) else {"decides": False}),
             "seats": {p["title"]: {"headcount": p["headcount"], "salary": realm.units(p["salary"])} for p in d["positions"]}}
 
 
@@ -29,7 +43,7 @@ def update_department(d):
     found = realm.call("department_get", department=d["name"])
     there = {p["id"]: p for p in found["positions"]}
     before = after = sum(p["headcount"] for p in there.values() if p["status"] != "closed")
-    was = old or {"permissions": [], "seats": {}, "unanimous": new["unanimous"]}
+    was = old or {**new, "permissions": [], "seats": {}}
     given, taken = set(new["permissions"]) - set(was["permissions"]), set(was["permissions"]) - set(new["permissions"])
     for title in new["seats"]:  # a seat the realm made for itself keeps the permissions it chose
         profile = key(d["name"], title)
@@ -63,14 +77,6 @@ def update_department(d):
         ask_for_majority(d, after, rule)
 
 
-def update_older(name):
-    """No one decides alone in a department of version 1 either."""
-    found = realm.call("department_get", department=name)
-    seats = sum(p["headcount"] for p in found["positions"] if p["status"] != "closed")
-    if one_decides(found["department"]["policy"] or {}):
-        ask_for_majority({"name": name}, seats or 1, {})
-
-
 def voting_rules():
     """The rules of a vote of the whole realm (`governance` in the manifest), as the realm keeps them."""
     return {"voting_window": int(realm.setting("governance.voting_window_days", 7) * DAY),
@@ -80,7 +86,7 @@ def voting_rules():
 
 def set_voting_rules():
     """Set the rules that are as the last version left them, or, at first, that nobody has set. The founder's choice of
-    Agora sets them in setup. After the launch they take a vote of their own, beside the one on the new version: the rules
+    codex sets them in setup. After the launch they take a vote of their own, beside the one on the new version: the rules
     of a people's vote change by that vote."""
     left = realm.memory.get("voting") or {"voting_window": 7 * DAY}  # a realm starts with a week and no other rule
     change = {k: v for k, v in voting_rules().items() if realm.voting.get(k) == left.get(k) != v}
@@ -88,11 +94,11 @@ def set_voting_rules():
         realm.effect("governance_update", **change)
     elif change:
         realm.effect("proposal_create", title="How the votes of the whole realm are counted",
-                     description="What this version of Agora proposes for a vote of the whole realm. Until the realm "
+                     description="What this version of the codex proposes for a vote of the whole realm. Until the realm "
                                  "accepts it, the rules it has now stay.",
                      action={"op": "governance_update", "args": change})
 
 
-def remember_version():
-    realm.remember({**realm.memory, "departments": {d["name"]: definition(d) for d in DEPARTMENTS},
+def remember_version(**more):
+    realm.remember({**realm.memory, **more, "departments": {d["name"]: definition(d) for d in DEPARTMENTS},
                     "voting": voting_rules()})

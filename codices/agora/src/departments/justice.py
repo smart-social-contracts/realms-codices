@@ -11,6 +11,8 @@
 # it takes more. Germany: only a court's decision (GG Art. 97). Spain: only for a cause the law names (CE Art. 117).
 # United States: impeachment, with two thirds of the Senate (Constitution, Art. I, section 3). United Kingdom: both
 # Houses, for a senior judge (Senior Courts Act 1981, section 11).
+from ..courts import JUDGE
+
 JUSTICE = {
     "name": "Justice",
     "parent": "Parliament",
@@ -18,9 +20,6 @@ JUSTICE = {
     "fund": "DEPT-JUSTICE",
     # Not taken from a country: with a seat free the judges cannot pass a vote, so Parliament fills it.
     "unanimous": True,
-    "permissions": ["dispute.view_all", "dispute.accept", "dispute.reject", "dispute.assign", "evidence.evaluate",
-                    "resolution.draft", "resolution.issue", "resolution.finalize", "resolution.query",
-                    "resolution.modify_terms", "resolution.link_contract", "appeal.allow", "fine.apply",
-                    "nft.freeze", "document.manage", "notification.send"],
+    "permissions": JUDGE,
     "positions": [{"title": "judge", "headcount": 3, "salary": 5000}],
 }

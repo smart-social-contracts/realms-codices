@@ -9,3 +9,8 @@ COURTS = [
     {"name": "District Court", "level": "first_instance", "jurisdiction": "General", "scope": "quarter",
      "parent": "Court of Appeals"},
 ]
+
+# What a judge does alone, in the cases of the court where they sit.
+JUDGE = ["dispute.view_all", "dispute.accept", "dispute.reject", "dispute.assign", "evidence.evaluate", "resolution.draft",
+         "resolution.issue", "resolution.finalize", "resolution.query", "resolution.modify_terms",
+         "resolution.link_contract", "appeal.allow", "fine.apply", "nft.freeze", "document.manage", "notification.send"]

@@ -6,21 +6,14 @@ The realm follows the standard lifecycle (`alpha → beta → production → …
 
 ## The code
 
-A realm takes one file, `backend/hooks.py`. It is built from `src/`: edit those files, then run
-`python scripts/build_codex.py agora` in the repository's folder.
+A realm takes one file, `backend/hooks.py`. It is built from `src/` and from [`codices/common`](../common), which holds what
+the codices share: edit those files, then run `python scripts/build_codex.py agora` in the repository's folder.
 
 ```text
 src/
 ├── codex.py          where to start: the hooks
 ├── setup.py          init: creates the departments and courts
-├── members.py        on_user_register: the welcome, and the invoice once the realm bills
-├── billing.py        on_stage_change and bill_beta: what starts at beta
-├── payroll.py        pay_salaries: the salaries, in batches, what is owed of earlier months first
-├── debts.py          who does not pay: surcharge, suspension, and their end
-├── updates.py        what a new version changes in a realm that runs an earlier one
-├── seats.py          how many seats decide, also when their number changes
-├── courts.py         the three courts
-├── settings.py       names the files share
+├── words.py          the name and the welcome
 └── departments/      parliament.py, government.py, economy.py, justice.py: seats and powers of each
 ```
 

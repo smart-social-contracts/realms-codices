@@ -10,7 +10,7 @@ on:
 env:
   # The realms-gos commit the codices run on, and whose `realms` CLI checks the legislation. It is pinned because realms-gos
   # moves: to bump it, open a pull request here that changes this line to the commit with what the codices need.
-  REALMS_GOS_COMMIT: 766c011395bb18462e5bd6ea101b19419165faad
+  REALMS_GOS_COMMIT: 168309df84b7b2c48b91380502ae09757560cc23  # v0.8.3
 
 permissions:
   contents: read
@@ -41,10 +41,11 @@ jobs:
         run: pip install -r ../realms-gos/requirements.txt pytest pytest-cov "../realms-gos/cli[legislation]"
 
       - name: Run the hooks, and the layered codices on the realm's code in process
-        # Coverage counts a file that no test loads, as 0 %, only in a folder named here.
+        # Coverage counts a file that no test loads, as 0 %, only in a folder named here. codices/common runs as part of
+        # each codex's backend/hooks.py, which holds a copy of it.
         run: |
           REALM_BACKEND=../realms-gos/src/realm_backend pytest tests -q --ignore tests/e2e \
-            $(printf -- '--cov=%s ' codices/*/backend codices/common scripts) --cov-report=term-missing --cov-fail-under=95
+            $(printf -- '--cov=%s ' codices/*/backend scripts) --cov-report=term-missing --cov-fail-under=95
 
       - name: Cedar analysis tools
         # The Cedar CLI and cvc5 that prove no forbid errors, by version and checksum
@@ -59,14 +60,14 @@ jobs:
         # The rules live in `realms legislation check`; this repository has no checker of its own.
         run: realms legislation check legislation
 
-  # Agora on the real realm wasm and a real ledger, on PocketIC (tests/e2e): the single-file one and the layered one.
+  # The codices on the real realm wasm and a real ledger, on PocketIC (tests/e2e), and the layered Agora.
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        file: [test_agora_beta.py, test_layered_agora.py]
+        file: [test_agora_beta.py, test_dominion.py, test_syntropia.py, test_layered_agora.py]
     env:
       # The PocketIC server realms-gos tests its wasm on, and its sha256: bump them with its .github/workflows/ci-pr.yml.
       POCKET_IC_URL: https://download.dfinity.systems/ic/719ff387aab462ce5759c4c20c30de959fe9538c/binaries/x86_64-linux/pocket-ic.gz

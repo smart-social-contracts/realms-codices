@@ -3,9 +3,11 @@
     python scripts/build_codex.py agora
     python scripts/build_codex.py --package <dir> agora
 
-A codex may keep its code in several files under ``codices/<id>/src/``, starting at ``codex.py``. A realm installs only
+A codex keeps its code in several files under ``codices/<id>/src/``, starting at ``codex.py``. A realm installs only
 ``backend/hooks.py``, so this writes that file: every source file ``codex.py`` reaches by its relative imports, each
-after the files it imports. ``tests/test_build.py`` fails when the two differ.
+after the files it imports. A file that the codex does not have is taken from ``codices/common``, which they share: there
+``from .departments import DEPARTMENTS`` is the departments of the codex being built. ``tests/test_build.py`` fails when
+the built file is not up to date.
 
 ``--package`` writes ``<dir>/<id>-<version>.tar`` instead, the package a release attaches: ``manifest.json`` and
 ``backend/hooks.py``, the files a realm installs, in a folder of that name, the same bytes on any machine.
@@ -22,10 +24,14 @@ CODICES = pathlib.Path(__file__).resolve().parents[1] / "codices"
 SDK = "ggg_sdk"
 
 
-def resolve(path, node):
-    """The source file that ``node``, a relative import in ``path``, names."""
-    base = path.parents[node.level - 1].joinpath(*(node.module or "").split("."))
-    return base / "__init__.py" if base.is_dir() else base.with_suffix(".py")
+def resolve(where, node, src):
+    """The source file that ``node``, a relative import in the file ``where``, names: its folder and its place in it."""
+    base = pathlib.PurePath(where).parents[node.level - 1].joinpath(*(node.module or "").split("."))
+    for folder in (src, CODICES / "common"):
+        for file in (base / "__init__.py", base.with_suffix(".py")):
+            if (folder / file).is_file():
+                return folder, file.as_posix()
+    raise SystemExit(f"{where}: neither {src.parent.name} nor common has {base.as_posix()}.py")
 
 
 def names_of(node):
@@ -40,17 +46,17 @@ def build(codex):
     src = CODICES / codex / "src"
     parts, seen, sdk, owner = [], set(), set(), {}
 
-    def add(path):
-        if path in seen:
+    def add(folder, where):
+        if where in seen:
             return
-        seen.add(path)
-        where, text = path.relative_to(src).as_posix(), path.read_text(encoding="utf-8")
+        seen.add(where)
+        text = (folder / where).read_text(encoding="utf-8")
         tree, lines = ast.parse(text), text.splitlines()
         dropped = set()
         for node in tree.body:
             if isinstance(node, ast.ImportFrom) and all(a.asname is None for a in node.names):
                 if node.level:
-                    add(resolve(path, node))
+                    add(*resolve(where, node, src))
                 elif node.module == SDK:
                     sdk.update(a.name for a in node.names)
                 else:
@@ -70,9 +76,9 @@ def build(codex):
             header = "\n".join(f"# {line}".rstrip() for line in [f"--- {where} ---", *doc.splitlines()])
             parts.append(f"{header}\n\n{body}\n")
 
-    add(src / "codex.py")
+    add(src, "codex.py")
     doc = ast.get_docstring(ast.parse((src / "codex.py").read_text(encoding="utf-8")))
-    head = (f"# Built from codices/{codex}/src by scripts/build_codex.py: edit those files, not this one.\n"
+    head = (f"# Built from codices/{codex}/src and codices/common by scripts/build_codex.py: edit those files, not this one.\n"
             f'"""{doc}\n"""\n\nfrom {SDK} import {", ".join(sorted(sdk))}\n')
     return "\n\n".join([head, *parts])
 

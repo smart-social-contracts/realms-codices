@@ -20,7 +20,7 @@
 #
 # To dispute an invoice does not stop these steps, as an objection does not by itself in Germany (Abgabenordnung § 361).
 #
-# Parliament sets the number of each step (`parameters` in the manifest), within limits: a surcharge of 20 % at most (Spain,
+# The body that `parameters` in the manifest names sets the number of each step, within limits: a surcharge of 20 % at most (Spain,
 # Art. 28.4) and, not taken from a country, at least 15 days to pay (Spain gives 20 or more, Art. 62.2) and at most ten
 # years until step 3; 0 days of it suspends nobody.
 
@@ -177,9 +177,8 @@ def restore(payer, runs):
     return {"restored": user}
 
 
-@hook
-def on_invoice_paid(args):
-    """The rights come back with the payment of the last late invoice. What is paid is not remembered, but in a long run."""
+def settle(args):
+    """What a codex does when an invoice is paid. The rights come back with the payment of the last late invoice. What is paid is not remembered, but in a long run."""
     if not args["payer"].startswith("User:") or args["reason"].partition(":")[0] not in DEBTS:
         return {}
     place, before = place_of(args["invoice"]), billed()

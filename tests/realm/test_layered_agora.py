@@ -60,6 +60,7 @@ def realm():
     Realm["1"].name = "Spain"
     assert install(AGORA)["ok"] and rows(InstallJob)[-1].status == "done", rows(InstallJob)[-1].error
     assert Department["Administration"].policy["n"] == 1  # the founder still decides
+    ok("department_set_policy", "ctl", department="Administration", m=2, n=2)  # the launch asks the founder to decide it
     ok("setup_launch", "ctl")
     Calendar["1"].voting_window = 0
     assert Realm["1"].status == "alpha" and failures() == {}
@@ -477,10 +478,11 @@ def test_only_the_whole_realm_lets_one_person_decide_for_a_department(seated, de
     assert Department[department].policy["n"] == rule["n"] and failures() == {}
 
 
-def test_a_department_named_by_its_number_is_the_same_department(seated):
+def test_a_department_named_by_its_number_is_no_way_around_its_rules(seated):
     number = Department["Justice"]._id
     assert Department[number].id == "Justice"
-    assert parliament("department_set_policy", department=number, m=1, n=1).status == "failed" and majority("Justice") == (3, 3)
+    assert "unknown Department" in denied("department_set_policy", "alice", department=number, m=1, n=1)
+    assert majority("Justice") == (3, 3)
 
 
 def test_only_the_whole_realm_puts_one_person_above_a_department(seated):

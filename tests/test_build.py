@@ -31,6 +31,7 @@ def test_the_built_file_is_up_to_date(codex, monkeypatch):
     ({"codex.py": "import os\n"}, "write it as"),
     ({"codex.py": "from os import path\n"}, "has no module os"),
     ({"codex.py": "from .a import X\nX = 2\n", "a.py": "X = 1\n"}, "already defined in a.py"),
+    ({"codex.py": "from .nowhere import X\n"}, "nowhere"),
 ])
 def test_what_a_realm_could_not_run_is_refused(tmp_path, monkeypatch, files, why):
     (tmp_path / "town" / "src").mkdir(parents=True)
@@ -39,6 +40,16 @@ def test_what_a_realm_could_not_run_is_refused(tmp_path, monkeypatch, files, why
     monkeypatch.setattr(tool, "CODICES", tmp_path)
     with pytest.raises(SystemExit, match=why):
         tool.build("town")
+
+
+def test_a_codex_takes_a_file_it_does_not_have_from_the_common_folder(tmp_path, monkeypatch):
+    for name, text in {"town/src/codex.py": "from .a import X\nfrom .b import Y\n", "town/src/b.py": "Y = 'the town'\n",
+                       "common/a.py": "from .b import Y\nX = 'common'\n", "common/b.py": "Y = 'common'\n"}.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
+    monkeypatch.setattr(tool, "CODICES", tmp_path)
+    built = tool.build("town")
+    assert "X = 'common'" in built and "Y = 'the town'" in built and "Y = 'common'" not in built
 
 
 def test_a_package_holds_what_a_realm_installs_in_the_same_bytes_on_any_machine(tmp_path, monkeypatch):

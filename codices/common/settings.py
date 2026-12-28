@@ -2,12 +2,20 @@
 
 from ggg_sdk import realm
 
-NAME = "Agora"
 BILLING = ("beta", "production")
 DASHBOARD = "/extensions/member_dashboard"
 EVERY = 3600  # seconds between two runs of a scheduled function
 DAY = 86400
 PERCENT = 1_000_000  # a share is in hundred-millionths
+
+
+def name_and_registration(name):
+    """The codex's registration policy, and a ``name`` for a realm that has none."""
+    wanted = {"open_registration": realm.setting("onboarding.registration.open_registration", False)}
+    if not realm.info.get("name"):
+        wanted["name"] = name
+    if any(realm.info.get(k) != v for k, v in wanted.items()):
+        realm.configure(**wanted)
 
 
 def one_decides(rule):
@@ -17,9 +25,8 @@ def one_decides(rule):
 
 def vote_together():
     """What the whole realm decides goes to a vote of its members. A realm starts with a root department that one person
-    may decide for (1 of 1), as its founder does in setup; left so, whoever holds the permission, such as any one member of
-    Parliament over the voting rules, would decide alone. The votes are counted by the realm's own rules, not by this one.
-    A people decides by voting (GG Art. 20, CE Art. 23). A stricter rule that the realm set stays."""
+    may decide for (1 of 1), as its founder does in setup; left so, whoever holds the permission would decide alone.
+    The votes are counted by the realm's own rules, not by this one. A people decides by voting (GG Art. 20, CE Art. 23). A stricter rule that the realm set stays."""
     rule = realm.call("department_get", department="Administration")["department"]["policy"] or {}
     if one_decides(rule):
         realm.effect("department_set_policy", department="Administration", m=2, n=2)

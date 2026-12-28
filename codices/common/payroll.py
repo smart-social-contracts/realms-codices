@@ -18,7 +18,7 @@
 from ggg_sdk import hook, realm
 
 from .debts import DEBTS
-from .departments import DEPARTMENTS
+from .departments import PAID
 from .settings import BILLING, EVERY, PERCENT, since_billing
 
 BATCH = 50  # salaries a department pays at a time, so that thousands do not have to fit in one run
@@ -38,9 +38,9 @@ def pay_salaries(args):
     months = months_owed(since_billing(), realm.today)
     there = {d["id"] for d in realm.every("department_list", "departments")}
     for month, since, until in months:
-        for d in DEPARTMENTS:
-            if d["name"] in there:
-                realm.effect("payroll_run", department=d["name"], period=month, limit=BATCH, since=since, until=until,
+        for name in PAID:
+            if name in there:
+                realm.effect("payroll_run", department=name, period=month, limit=BATCH, since=since, until=until,
                              withhold=int(realm.setting("taxes.withhold_percent", 30) * PERCENT), kinds=DEBTS)
     return {"months": [m[0] for m in months]}
 

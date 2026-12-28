@@ -12,3 +12,4 @@ from .economy import ECONOMY
 from .justice import JUSTICE
 
 DEPARTMENTS = [PARLIAMENT, GOVERNMENT, ECONOMY, JUSTICE]  # a parent comes before the departments under it
+PAID = [d["name"] for d in DEPARTMENTS]  # those whose salaries the codex pays

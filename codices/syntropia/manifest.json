@@ -1,8 +1,8 @@
 {
   "id": "syntropia",
-  "version": "1.3.1",
+  "version": "2.0.0",
   "name": "Syntropia",
-  "description": "A greenfield codex for a brand-new sovereign smart city built from scratch. Because there is no existing population, new citizens pay a deposit — a house in a zone — and submit Know-Your-Citizen data, reviewed by the Citizenship & Identity department, before the city goes live.",
+  "description": "A direct democracy for a new city built from scratch: any citizen proposes, all citizens decide, and nobody governs above them. Newcomers are invited once a registrar has checked who they are, and vote once their deposit is paid.",
   "repository": "https://github.com/smart-social-contracts/realms-codices/tree/main/codices/syntropia",
   "kind": "codex",
   "codex_api_version": 2,
@@ -11,14 +11,21 @@
     "on_user_register",
     "on_stage_change",
     "bill_beta",
+    "pay_salaries",
+    "collect_taxes",
+    "on_invoice_paid",
+    "check_appointment",
+    "on_seats_change",
+    "bill_taxes",
+    "count_citizens",
     "assign_quarter"
   ],
   "capabilities": [
     "user_list",
     "department_list",
-    "department_get",
     "realm_configure",
     "department_create",
+    "department_edit",
     "department_set_policy",
     "fund_create",
     "profile_create",
@@ -28,7 +35,22 @@
     "notification_send",
     "payroll_run",
     "codex_task_schedule",
-    "codex_remember"
+    "invoice_due_list",
+    "invoice_refresh",
+    "invoice_surcharge",
+    "user_set_status",
+    "member_standing",
+    "governance_update",
+    "proposal_create",
+    "department_get",
+    "profile_get",
+    "profile_edit",
+    "position_edit",
+    "position_close",
+    "codex_remember",
+    "role_revoke",
+    "tax_assess",
+    "proposal_list"
   ],
   "show_in_sidebar": false,
   "dependencies": [
@@ -53,18 +75,19 @@
       "open_registration": false
     },
     "identity_requirements": [
-      "deposit_paid",
-      "kyc_submitted"
+      "invited_by_registrar",
+      "deposit_paid"
     ]
   },
   "parameters": [
     {
       "path": "lifecycle.critical_mass",
       "label": "Critical mass",
-      "description": "Citizens required before the realm can advance from alpha to beta.",
+      "description": "Citizens at which the codex asks the city whether to enter beta. 0 never asks.",
       "type": "integer",
       "default": 10000,
-      "min": 1
+      "min": 0,
+      "decided_by": "Administration"
     },
     {
       "path": "governance.voting_window_days",
@@ -101,6 +124,7 @@
       "type": "number",
       "default": 0.01,
       "min": 0,
+      "decided_by": "Administration",
       "advanced": true
     },
     {
@@ -110,27 +134,74 @@
       "type": "number",
       "default": 5e-07,
       "min": 0,
+      "decided_by": "Administration",
       "advanced": true
     },
     {
       "path": "membership.invoice_validity_days",
-      "label": "Invoice validity (days)",
+      "label": "Days to pay",
+      "description": "Days from an invoice of a tax or fee to its due date.",
+      "type": "integer",
+      "default": 30,
+      "min": 15,
+      "max": 365,
+      "decided_by": "Administration",
+      "advanced": true
+    },
+    {
+      "path": "taxes.surcharge_percent",
+      "label": "Surcharge on late payment (%)",
+      "description": "Added once to a tax or fee that is not paid by its due date. 0 adds none.",
+      "type": "number",
+      "default": 5,
+      "min": 0,
+      "max": 20,
+      "decided_by": "Administration",
+      "advanced": true
+    },
+    {
+      "path": "taxes.suspend_after_days",
+      "label": "Days late before suspension",
+      "description": "Days after the due date until a member who has not paid a fee or surcharge that this codex billed loses the vote and their offices' powers, until they pay. 0 suspends nobody.",
+      "type": "integer",
+      "default": 30,
+      "min": 0,
+      "max": 3650,
+      "decided_by": "Administration",
+      "advanced": true
+    },
+    {
+      "path": "taxes.withhold_percent",
+      "label": "Share of a salary that pays debts (%)",
+      "description": "The most of a monthly salary that pays the employee's own overdue debts. 0 withholds nothing.",
       "type": "number",
       "default": 30,
-      "min": 0.0001,
+      "min": 0,
+      "max": 30,
+      "decided_by": "Administration",
+      "advanced": true
+    },
+    {
+      "path": "taxes.period_months",
+      "label": "Months in a tax period",
+      "description": "How often the taxes the city has voted are billed: 12 is once a year, 1 every month.",
+      "type": "integer",
+      "default": 12,
+      "min": 1,
+      "max": 12,
+      "decided_by": "Administration",
       "advanced": true
     }
   ],
   "lifecycle": {
     "critical_mass": 10000,
-    "deposit_amount": 0.01,
     "deposit_label": "a house in a zone",
     "go_live_target": "2027-01-01T00:00:00"
   },
   "fees": {
-    "registration": 1e-06,
     "deposit": 0.01,
-    "monthly_membership": 5e-07
+    "monthly_membership": 5e-07,
+    "every_month": true
   },
   "governance": {
     "voting_window_days": 7,
@@ -164,197 +235,6 @@
   "seed": {
     "departments": [
       {
-        "name": "Congress",
-        "description": "Members' representatives: they put the realm's laws, voting rules and configuration to the vote of the whole realm, and propose the officers of its departments.",
-        "fund": "DEPT-CONGRESS",
-        "policy": {
-          "m": 4,
-          "n": 6
-        },
-        "permissions": [
-          "governance.update",
-          "proposal.create",
-          "proposal.manage",
-          "org.appoint",
-          "org.set_policy",
-          "codex.revert",
-          "realm.configure"
-        ],
-        "positions": [
-          {
-            "title": "speaker",
-            "headcount": 1,
-            "salary": 5000
-          },
-          {
-            "title": "congress_member",
-            "headcount": 5,
-            "salary": 4000
-          }
-        ]
-      },
-      {
-        "name": "Citizenship & Identity",
-        "description": "Know-Your-Citizen review, identity proofs (including ZK passports where a verifier is installed), and deposit verification.",
-        "fund": "DEPT-CITIZEN",
-        "policy": {
-          "m": 2,
-          "n": 5
-        },
-        "permissions": [
-          "user.view",
-          "user.edit",
-          "identity.review"
-        ],
-        "positions": [
-          {
-            "title": "registrar",
-            "headcount": 2,
-            "salary": 3000
-          },
-          {
-            "title": "kyc_officer",
-            "headcount": 3,
-            "salary": 2500
-          }
-        ]
-      },
-      {
-        "name": "Justice",
-        "description": "Constitutional court and dispute resolution.",
-        "fund": "DEPT-JUST",
-        "policy": {
-          "m": 2,
-          "n": 5
-        },
-        "permissions": [
-          "dispute.view_all",
-          "dispute.assign",
-          "resolution.draft",
-          "resolution.issue"
-        ],
-        "positions": [
-          {
-            "title": "judge",
-            "headcount": 2,
-            "salary": 5000
-          },
-          {
-            "title": "court_clerk",
-            "headcount": 3,
-            "salary": 2500
-          }
-        ]
-      },
-      {
-        "name": "Defense",
-        "description": "Civil protection, emergency response, and security of the city.",
-        "fund": "DEPT-DEF",
-        "policy": {
-          "m": 2,
-          "n": 5
-        },
-        "permissions": [
-          "enforcement.record",
-          "enforcement.escalate"
-        ],
-        "positions": [
-          {
-            "title": "defense_director",
-            "headcount": 1,
-            "salary": 4500
-          },
-          {
-            "title": "security_officer",
-            "headcount": 4,
-            "salary": 2800
-          }
-        ]
-      },
-      {
-        "name": "Social Security",
-        "description": "Welfare benefits, social support, and redistribution programs.",
-        "fund": "DEPT-SOC",
-        "policy": {
-          "m": 2,
-          "n": 6
-        },
-        "permissions": [
-          "treasury.view",
-          "transfer.create"
-        ],
-        "positions": [
-          {
-            "title": "benefits_officer",
-            "headcount": 2,
-            "salary": 2800
-          },
-          {
-            "title": "social_worker",
-            "headcount": 4,
-            "salary": 2500
-          }
-        ]
-      },
-      {
-        "name": "Infrastructure",
-        "description": "Zones, housing allocation, public works, and quarter planning as the city grows.",
-        "fund": "DEPT-INFRA",
-        "policy": {
-          "m": 2,
-          "n": 7
-        },
-        "permissions": [
-          "nft.mint",
-          "tender.manage"
-        ],
-        "positions": [
-          {
-            "title": "land_officer",
-            "headcount": 2,
-            "salary": 3000
-          },
-          {
-            "title": "planner",
-            "headcount": 2,
-            "salary": 3200
-          },
-          {
-            "title": "engineer",
-            "headcount": 3,
-            "salary": 3000
-          }
-        ]
-      },
-      {
-        "name": "Economy",
-        "description": "Deposits (a house in a zone), treasury, budgets, and realm finances.",
-        "fund": "DEPT-ECON",
-        "policy": {
-          "m": 2,
-          "n": 4
-        },
-        "permissions": [
-          "treasury.view",
-          "treasury.manage",
-          "transfer.create",
-          "tax.assess",
-          "org.manage_budget"
-        ],
-        "positions": [
-          {
-            "title": "treasurer",
-            "headcount": 1,
-            "salary": 4500
-          },
-          {
-            "title": "finance_officer",
-            "headcount": 3,
-            "salary": 2800
-          }
-        ]
-      },
-      {
         "name": "Administration",
         "policy": {
           "m": 2,
@@ -363,24 +243,12 @@
           "quorum": 20000000
         }
       }
-    ],
-    "justice": {
-      "department": "Justice",
-      "courts": [
-        {
-          "name": "Constitutional Court",
-          "level": "supreme",
-          "jurisdiction": "City-wide",
-          "scope": "capital"
-        },
-        {
-          "name": "Community Court",
-          "level": "first_instance",
-          "jurisdiction": "General",
-          "scope": "quarter",
-          "parent": "Constitutional Court"
-        }
-      ]
-    }
+    ]
+  },
+  "taxes": {
+    "surcharge_percent": 5,
+    "suspend_after_days": 30,
+    "withhold_percent": 30,
+    "period_months": 12
   }
 }
