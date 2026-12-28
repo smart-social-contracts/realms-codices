@@ -26,18 +26,25 @@ Administration       the root department, which every realm starts with: here, a
 ```
 
 - **The Government** decides on taxes, money, members, laws, services and its own seats. A minister alone proposes, and does
-  the everyday work the realm does not put to a vote: applications, licences, tax assessments, a citizen's details.
+  the everyday work the realm does not put to a vote: invitations, applications, licences, bills, tax assessments, a
+  citizen's details.
 - **At once or a day later.** What concerns a department ends with the third yes. What concerns the whole realm (payments
   from the General fund, voting rules, taxes, codex installs, roles) stays open for the voting period, one day, and passes
-  with more yes than no, however few ministers vote: the realm waits for the citizens too, who cannot vote.
-- **The founder** heads the Government from the launch, unless somebody was seated in setup. Alone, the head seats the first
-  ministers with a vote of the whole realm, a day each time; once three sit, their majority decides at once.
-- **The judges** are named, paid and removed by the Government.
-- **With nobody in the Government** nobody could decide ever again, so the citizens get their vote back until somebody
-  sits there. The realm looks every hour.
+  with more yes than no, however few ministers vote: the realm waits for the citizens too, who cannot vote. So **one
+  minister's yes is enough if the others stay silent that day**. A Government that wants more time votes a longer voting
+  period (`governance_update`).
+- **The founder** heads the Government from the launch, unless somebody was seated in setup, and is no administrator any
+  more. Alone, the head seats the first ministers with a vote of the whole realm, a day each time; once three sit, their
+  majority decides at once.
+- **The judges** are named, paid and removed by the Government. Each needs a seat in Justice (`appoint`) and then one in a
+  court (`judge_appoint`, a vote of the whole realm).
+- **Joining** takes an invitation, which any minister gives. From the launch on it makes a citizen and gives no role,
+  whoever made it. One to a seat takes a vote, except those the founder made in setup, which stay valid until revoked.
+- **With nobody in the Government** nobody could decide ever again, so the citizens have their vote until somebody sits
+  there. The same if the Government proposes nothing for a year, as its members may be banned or have lost their keys: its
+  next proposal, filed in the department Government, ends it. The realm looks every hour.
 - **Letting the citizens vote:** the Government can give them `proposal.create` and `proposal.vote` in the profile `member`,
-  and the codex leaves that alone. Do it before replacing Dominion with another codex, which would find citizens without a
-  vote.
+  and the codex leaves that alone.
 
 ## Money
 
@@ -50,20 +57,24 @@ its vote:
 | `pay_salaries` | Pays the Government and the judges for each month, as far as the department's fund goes |
 | `collect_taxes` | Adds a surcharge to a late fee, and suspends who still owes it 30 days later, until it is paid |
 
-Who joins from then on pays `fees.registration`. The Government sets its taxes (`tax_policy_propose`) and assesses them
+Who joins from then on pays `fees.registration`, and the monthly fee from the next month on. Members whom the Government adds
+by a vote (`user_add`, `user_import`) pay no registration. The Government sets its taxes (`tax_policy_propose`) and assesses them
 (`tax_assess`).
 
 ## Settings
 
 `parameters` in `manifest.json` lists what the Government can change by its vote (`codex_setting_set`), with the range of
-each. `governance` becomes the realm's voting rules when the codex is installed in setup.
+each. `governance` becomes the realm's voting rules when the codex is installed in setup, and later changes by a vote of its
+own (`governance_update`).
 
-## Realms on version 1
+## Another codex before this one
 
-Version 1 was a direct democracy with no departments. A realm launched on it keeps its citizens' vote and its voting rules:
-who voted for a new version did not vote to lose the vote. It gets the Government and the judges as departments with empty
-seats, the monthly fee, the salaries and the follow-up of late payments. Version 1 billed in DOM whatever the realm's
-currency was; version 2 bills in the realm's.
+- **In setup** the founder can try several codices. The departments of the others stay, and at the launch their seats lose
+  their powers, as do those of departments the founder made. The Government can give powers back by a vote.
+- **After the launch**, a realm that ran version 1, which was a direct democracy with no departments, or another codex keeps
+  its citizens' vote, its administrators and its voting rules: who voted for this version did not vote to lose the vote. It
+  gets the Government and the judges as departments with empty seats, the monthly fee, the salaries and the follow-up of
+  late payments. Version 1 billed in DOM whatever the realm's currency was; version 2 bills in the realm's.
 
 ## Usage
 

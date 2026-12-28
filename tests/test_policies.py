@@ -44,8 +44,10 @@ def test_a_department_decides_by_more_than_one_of_its_seats_or_not_at_all(codex)
 def test_no_seat_holds_a_permission_its_department_cannot_put_to_a_vote(codex):
     for d in departments(codex):
         held = ALONE & set(d.get("permissions", []))
-        # Syntropia's registrars invite: who joins with an invitation does not vote before they pay the deposit.
-        assert held == ({"invite.manage"} if (codex, d["name"]) == ("syntropia", "Registry") else set()), d["name"]
+        # In Syntropia and Dominion an invitation gives no role: in the one, who joins does not vote before they pay the
+        # deposit, and in the other never.
+        invites = (codex, d["name"]) in (("syntropia", "Registry"), ("dominion", "Government"))
+        assert held == ({"invite.manage"} if invites else set()), d["name"]
 
 
 @pytest.mark.parametrize("codex", CODICES)

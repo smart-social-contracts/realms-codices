@@ -73,6 +73,10 @@ def test_a_newcomer_votes_only_once_the_deposit_is_paid(city):
     first = ok("proposal_create", "eva", title="Before")["proposal"]
     assert "needs proposal.vote" in denied("proposal_vote", "nora", proposal=first, choice="yes")
     assert "needs proposal.create" in denied("proposal_create", "nora", title="Mine")
+    asked = ok("proposal_create", "eva", title="Judge",
+               action={"op": "appoint", "args": {"position": "justice.judge", "user": "nora"}})["proposal"]
+    assert vote(asked, *CITIZENS) == "failed" and "before the deposit" in str(Proposal[asked].result)
+    first = ok("proposal_create", "eva", title="Before")["proposal"]
     pay("nora", "deposit")
     assert standing("nora")[0] == "active" and healthy()
     later(60)
@@ -159,6 +163,12 @@ def test_the_codex_bills_the_taxes_the_city_voted_and_no_other(city):
     later(366 * DAY)
     run("bill_taxes", 2)
     assert [d.base for d in rows(TaxDeclaration)[4:]] == ["other"] * 4 and healthy()
+    # Taxes twice a year instead of once: the year that is billed already is not billed again, and the next one is.
+    assert propose("eva", *CITIZENS, op="codex_setting_set", path="taxes.period_months", value=6) == "executed"
+    assert run("bill_taxes", 2) == {"billed": str(int(year) + 1)} and len(rows(TaxDeclaration)) == 8
+    later(366 * DAY)
+    run("bill_taxes", 2)
+    assert len(rows(TaxDeclaration)) == 12
 
 
 def test_the_taxes_of_a_bigger_city_are_billed_over_several_runs(city):

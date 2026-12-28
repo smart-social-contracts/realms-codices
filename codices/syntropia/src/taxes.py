@@ -35,10 +35,13 @@ def bill_taxes(args):
     period = period_of(realm.today)
     # What the realm answered in the last run, as text: with no number in ``next`` that page was the last one or, with none
     # in ``count`` either, it failed. Then the period starts again: the realm skips whoever is billed for it already.
-    going_on = kept.get("period") == period
+    last = kept.get("period")
+    if last and (period < last or period.startswith(last)):
+        period = last  # where the city changed how long a period is, this part of the year is billed already
+    going_on = last == period
     after, answered = (str(kept.get(k)).isdigit() and going_on for k in ("next", "count"))
     if realm.stage not in BILLING or answered and not after:
-        return {"billed": kept.get("period")}
+        return {"billed": last}
     billed = realm.effect("tax_assess", period=period, count=TAXPAYERS, **{"from": int(kept["next"]) if after else 1})
     realm.effect("codex_remember", part="taxes",
                  memory={"voted": True, "period": period, "next": billed["next"], "count": billed["count"]})

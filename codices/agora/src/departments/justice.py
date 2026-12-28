@@ -11,7 +11,7 @@
 # it takes more. Germany: only a court's decision (GG Art. 97). Spain: only for a cause the law names (CE Art. 117).
 # United States: impeachment, with two thirds of the Senate (Constitution, Art. I, section 3). United Kingdom: both
 # Houses, for a senior judge (Senior Courts Act 1981, section 11).
-from ..courts import JUDGE
+from ..settings import JUDGE
 
 JUSTICE = {
     "name": "Justice",

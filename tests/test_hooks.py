@@ -143,7 +143,7 @@ def test_beta_bills_every_member_once_a_page_at_a_time(codex, size, monkeypatch)
     rows = [(place, "m%d" % place) for place in range(1, size + 1)]
     monkeypatch.setitem(READS, "user_list", members_list(*rows))
     _, effects = run(codex, "on_stage_change", {"stage": "beta"})
-    places = next(a["memory"]["billing"] for op, a in effects if op == "codex_remember")
+    places = next(a["memory"] for op, a in effects if a.get("part") == "billing")
     assert (places["next"], places["last"]) == (1, size)
     turns = billed_in_turns(codex, places)
     assert [who for turn in turns for who in turn] == [who for _, who in rows]
@@ -156,7 +156,7 @@ def test_who_joins_after_beta_is_not_billed_for_it(codex, monkeypatch):
     before = [(place, "old%d" % place) for place in range(1, 181) if place % 3]
     monkeypatch.setitem(READS, "user_list", members_list(*before))
     _, effects = run(codex, "on_stage_change", {"stage": "beta"})
-    places = next(a["memory"]["billing"] for op, a in effects if op == "codex_remember")
+    places = next(a["memory"] for op, a in effects if a.get("part") == "billing")
     after = [(place, "new%d" % place) for place in range(181, 400)]
     monkeypatch.setitem(READS, "user_list", members_list(*before, *after))
     assert [who for turn in billed_in_turns(codex, places) for who in turn] == [who for _, who in before]
@@ -445,6 +445,8 @@ def existing(monkeypatch, change=lambda positions: None, policy=None, lacking=()
         return {"department": {"policy": rule}, "positions": rows}
 
     def profile(profile):
+        if profile == "member":
+            return READS_AT_START["profile_get"]
         d = next(d for d in made.values() if profile.startswith(d["name"].lower()))
         return {"allowed_to": [p for p in d["permissions"] if d["name"] != "Economy" or p not in lacking]}
 
@@ -528,8 +530,8 @@ def version_1(monkeypatch, justice=None, registry=None):
 
 
 def rules_set(memory=None):
-    effects = run("agora", "init", status="setup", name="Porto", memory=memory)[1]
-    new = {"Parliament", "Government"}
+    effects = run("agora", "init", name="Porto", memory=memory)[1]
+    new = {"Administration", "Parliament", "Government"}
     return {a["department"]: (a["m"], a["n"]) for op, a in effects if op == "department_set_policy" and a["department"] not in new}
 
 
@@ -551,7 +553,7 @@ def test_dominion_bills_who_joins_from_beta_on_in_the_currency_its_founder_chose
 
 
 def test_dominion_seats_at_the_launch_who_founded_the_realm():
-    _, effects = run("dominion", "on_stage_change", {"stage": "alpha"})
+    _, effects = run("dominion", "on_stage_change", {"stage": "alpha"}, memory={"departments": {"Government": {}}})
     assert [a for op, a in effects if op == "appoint"] == [{"position": "government.head_of_government", "user": "founder"}]
     assert ["profile_edit", {"profile": "member", "allowed_to": ["user.view"]}] in effects  # and nobody else votes
 

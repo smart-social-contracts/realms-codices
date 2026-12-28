@@ -34,6 +34,9 @@ TAXES = ["membership", "registration", "TaxDeclaration"]
 DEBTS = TAXES + ["surcharge"]
 KEPT = 7000  # characters of what this codex billed, of the 16,000 it may remember in all
 DEBT = "debt"  # the reason of a suspension that ends with the payment; another one is not this codex's to end
+DEPOSIT = "deposit"  # the reason of the invoice, and of the wait that ends with its payment, where a codex asks for one
+NO_OFFICE = {DEBT: "has fees or surcharges long overdue and takes no office until they are paid",
+             DEPOSIT: "takes no office before the deposit is paid"}
 
 
 def start_collecting():
@@ -190,6 +193,6 @@ def settle(args):
 
 @hook
 def check_appointment(args):
-    if args["status"] == "suspended" and args["reason"] == DEBT:
-        return {"refuse": "%s has fees or surcharges long overdue and takes no office until they are paid" % args["user"]}
+    if args["status"] == "suspended" and args["reason"] in NO_OFFICE:
+        return {"refuse": "%s %s" % (args["user"], NO_OFFICE[args["reason"]])}
     return {}

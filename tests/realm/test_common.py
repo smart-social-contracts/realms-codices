@@ -1,9 +1,11 @@
 """The code the codices share (codices/common), in a realm of Dominion and in one of Syntropia. Agora's is in tests/e2e."""
 
 import pytest
-from ggg import Department, Position, Proposal, Realm, Transfer, UserProfile
+from core import auth
+from ggg import Department, Position, Proposal, Realm, Transfer, User, UserProfile
 from kit import later, ok, rows
-from town import DAY, FOUNDER, UNIT, fire, found, give, healthy, invoices, join, package, pay, propose, run, standing, vote
+from town import (DAY, FOUNDER, UNIT, fire, found, give, healthy, holders, invoices, join, package, pay, propose, run,
+                  standing, vote)
 
 PEOPLE = ("ana", "ben", "eva")
 JUDGES = '"permissions": JUDGE,\n    "positions": [{"title": "judge", "headcount": 3, "salary": 5000}]'
@@ -17,7 +19,7 @@ def realm(request):
         join(name)
         pay(name, "deposit")
     ok("appoint", FOUNDER, position="justice.judge", user="ben")  # first: ministers would vote on it
-    for name in PEOPLE if request.param == "dominion" else ():
+    for name in (FOUNDER, "ana", "ben") if request.param == "dominion" else ():
         ok("appoint", FOUNDER, position="government.minister", user=name)
     ok("setup_launch", FOUNDER)
     later(60)
@@ -27,7 +29,8 @@ def realm(request):
 
 
 def decide(op, **args):
-    return propose("ana", *PEOPLE, FOUNDER, op=op, **args)
+    """Whoever decides there votes for it."""
+    return propose("ana", *(holders("Government") if Department["Government"] else (*PEOPLE, FOUNDER)), op=op, **args)
 
 
 def majority(department):
@@ -90,3 +93,59 @@ def test_a_salary_pays_what_its_officer_owes_and_who_goes_on_owing_takes_no_offi
     asked = ok("proposal_create", "ana", title="Judge",
                action={"op": "appoint", "args": {"position": "justice.judge", "user": "eva"}})["proposal"]
     assert vote(asked, "ana", "ben", FOUNDER) == "failed" and "until they are paid" in str(Proposal[asked].result)
+
+
+def powers(name):
+    """What ``name`` may do that a member may not."""
+    return set(auth.permissions(name)) - {*UserProfile["member"].allowed_to, "self.confirm"}
+
+
+def test_an_invitation_gives_no_role_after_the_launch(realm):
+    """Neither one from before the launch nor one that a helper of the city or a minister makes for a friend."""
+    assert {p.id for u in rows(User) for p in u.profiles} == {"member"}  # the founder is no administrator any more
+    inviter, own = ("ana", "government.minister") if realm == "dominion" else ("gil", "registry.registrar")
+    if realm == "syntropia":
+        join("gil", "ctl"), pay("gil", "deposit")
+        later(60)
+        assert decide("appoint", position=own, user="gil") == "executed"
+    codes = [ok("invite_create", who, code=letter * 20, profile=profile)["invite"]["code"] for who, letter, profile in
+             (("ctl", "A", "admin"), (inviter, "B", own), (inviter, "C", own))]
+    for name, code in zip(("nora", "olga"), codes):
+        ok("realm_join", name, code=code)
+        assert not powers(name) and healthy(), name
+    later(DAY)
+    before = len(invoices("eva")), standing("eva")
+    ok("realm_join", "eva", code=codes[2])  # a citizen who uses one owes nothing for it and stays a citizen
+    assert (len(invoices("eva")), standing("eva")) == before and not powers("eva") and healthy()
+
+
+MAJORITIES = {"agora": {"Parliament": (4, 6), "Government": (3, 5), "Economy": (3, 5), "Justice": (3, 3)},
+              "dominion": {"Government": (3, 5), "Justice": (4, 4)}, "syntropia": {"Registry": (4, 4), "Justice": (4, 4)}}
+
+
+def departments():
+    """Each with who is above it, how many must agree, and what each seat gives."""
+    return {d.id: (d.parent and d.parent.id, d.description, d.policy, {
+        p.id: (p.headcount, p.salary, sorted(p.profile.allowed_to)) for p in d.positions if p.status != "closed"})
+        for d in rows(Department)}
+
+
+@pytest.mark.parametrize("tried", [("agora", "dominion"), ("agora", "syntropia"), ("dominion", "syntropia"),
+                                   ("syntropia", "dominion"), ("dominion", "agora"), ("agora", "dominion", "agora")])
+def test_a_codex_the_founder_tried_before_leaves_no_power_behind(tried):
+    found(tried[0])
+    fresh, last = departments(), tried[-1]
+    for name in tried[1:]:
+        assert ok("codex_install", FOUNDER, **package(name))["init"]["ok"]
+    join("ana")
+    ok("setup_launch", FOUNDER)
+    assert healthy()
+    for name, rule in MAJORITIES[last].items():
+        open_seats = {p.id: p.headcount for p in Department[name].positions if p.status == "open"}
+        assert majority(name) == rule and sum(open_seats.values()) in (rule[1], rule[1] - 1)
+        assert {p.id for p in Department[name].positions if p.status != "closed"} == set(open_seats)
+    if last != "agora":
+        assert Department["Justice"].parent.id == {"dominion": "Government", "syntropia": "Administration"}[last]
+        assert {p.profile.id for d in rows(Department) if d.id not in MAJORITIES[last] for p in d.positions} <= {"member"}
+    if last == tried[0]:
+        assert departments() == {**fresh, "Administration": departments()["Administration"]}

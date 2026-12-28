@@ -10,18 +10,19 @@
 
 from ggg_sdk import key, realm
 
-from .courts import COURTS
 from .departments import DEPARTMENTS
-from .seats import ask_for_majority, ours, policy
-from .settings import DAY, PERCENT, one_decides
+from .seats import ask_for_majority, key_of, ours, policy
+from .settings import COURTS, DAY, PERCENT, ROOT, one_decides
 
 
 def create_departments():
     """A department's name is its key: the realm refuses a second one of the same name. ``init`` runs again on every
     install, so those that exist only take what this version changes, and the courts come with Justice."""
-    existing = {d["id"] for d in realm.every("department_list", "departments")}
+    existing = {d["id"]: d for d in realm.every("department_list", "departments")}
     for d in DEPARTMENTS:
-        if d["name"] in existing:
+        if realm.stage == "setup" and existing.get(d["name"], d).get("description") != d["description"]:
+            take_department(d)
+        elif d["name"] in existing:
             update_department(d)
         else:
             realm.seed_department({**d, "policy": policy(d)})
@@ -29,6 +30,28 @@ def create_departments():
                 realm.effect("department_edit", department=d["name"], parent=d["parent"])
     if "Justice" not in existing:
         realm.seed_courts(COURTS, "Department:Justice")
+
+
+def take_department(d):
+    """In setup, make a department that the founder or another codex left under this name what this version says, as nobody
+    has voted for the other. Its seats that this version does not have give nothing, and the launch closes them: until
+    then the founder can go back to the codex that had them."""
+    name = d["name"]
+    realm.effect("department_edit", department=name, description=d["description"], parent=d.get("parent", ROOT))
+    realm.effect("department_set_policy", department=name, **policy(d))
+    there = {p["id"]: p for p in realm.call("department_get", department=name)["positions"] if p["status"] != "closed"}
+    for p in d["positions"]:
+        seat, now = {"headcount": p["headcount"], "salary": realm.units(p["salary"])}, there.pop(key_of(d, p), None)
+        if now is None:
+            realm.effect("profile_create", profile=key_of(d, p), allowed_to=d["permissions"])
+            realm.effect("position_create", department=name, position=key_of(d, p), title=p["title"],
+                         profile=key_of(d, p), **seat)
+        else:
+            realm.effect("profile_edit", profile=now["id"], allowed_to=d["permissions"])
+            seat["headcount"] = max(seat["headcount"], int(now["filled"]))
+            realm.effect("position_edit", position=now["id"], profile=now["id"], status="open", **seat)
+    for seat in there:
+        realm.effect("position_edit", position=seat, profile="member", status="frozen")
 
 
 def definition(d):
@@ -100,5 +123,6 @@ def set_voting_rules():
 
 
 def remember_version(**more):
-    realm.remember({**realm.memory, **more, "departments": {d["name"]: definition(d) for d in DEPARTMENTS},
+    launched = realm.memory.get("launched") or realm.stage != "setup" and {"handed_over": False}
+    realm.remember({**realm.memory, **more, "launched": launched, "departments": {d["name"]: definition(d) for d in DEPARTMENTS},
                     "voting": voting_rules()})

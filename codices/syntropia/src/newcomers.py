@@ -10,15 +10,18 @@
 
 from ggg_sdk import hook, realm
 
-from .settings import DASHBOARD
+from .debts import DEPOSIT
+from .launch import arrives
+from .settings import DASHBOARD, fee
 
 NAME = "Syntropia"
-DEPOSIT = "deposit"  # the reason of the invoice, and of the wait that ends with its payment
 
 
 @hook
 def on_user_register(args):
-    user, deposit = args["user"], realm.setting("fees.deposit", 0)
+    user, deposit = args["user"], fee("deposit")
+    if not arrives(user):  # a citizen who used another invitation
+        return {}
     if deposit <= 0:
         realm.notify(user, "Welcome to " + NAME, "You are a citizen of **%s**: any citizen can propose, and all decide. The "
                      "**AI Assistant** can guide you." % NAME, "welcome", DASHBOARD)

@@ -13,6 +13,7 @@ from ggg_sdk import hook
 
 from .billing import bill_beta, enter
 from .debts import check_appointment, collect_taxes, settle
+from .launch import launch
 from .members import on_user_register
 from .payroll import pay_salaries
 from .seats import on_seats_change
@@ -21,6 +22,7 @@ from .setup import init
 
 @hook
 def on_stage_change(args):
+    launch()
     return enter(args.get("stage"))
 
 

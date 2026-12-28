@@ -7,6 +7,34 @@ DASHBOARD = "/extensions/member_dashboard"
 EVERY = 3600  # seconds between two runs of a scheduled function
 DAY = 86400
 PERCENT = 1_000_000  # a share is in hundred-millionths
+ROOT = "Administration"  # the department every realm starts with, where the whole realm decides
+
+# Three levels, named as the federal courts of the United States, whose constitution sets the Supreme Court and leaves
+# the ones below it to Congress (Art. III, section 1). Appeals go from a court to its parent, which comes before it.
+COURTS = [
+    {"name": "Supreme Court", "level": "supreme", "jurisdiction": "Realm-wide", "scope": "capital"},
+    {"name": "Court of Appeals", "level": "appellate", "jurisdiction": "Realm-wide — Appeals", "scope": "capital",
+     "parent": "Supreme Court"},
+    {"name": "District Court", "level": "first_instance", "jurisdiction": "General", "scope": "quarter",
+     "parent": "Court of Appeals"},
+]
+
+# What a judge does alone, in the cases of the court where they sit.
+JUDGE = ["dispute.view_all", "dispute.accept", "dispute.reject", "dispute.assign", "evidence.evaluate", "resolution.draft",
+         "resolution.issue", "resolution.finalize", "resolution.query", "resolution.modify_terms",
+         "resolution.link_contract", "appeal.allow", "fine.apply", "nft.freeze", "document.manage", "notification.send"]
+
+
+def fee(name, otherwise=0):
+    """A fee of the manifest, or 0 where it comes to nothing in the realm's currency, which bills no invoice of 0."""
+    amount = realm.setting("fees." + name, otherwise)
+    return amount if realm.units(amount) > 0 else 0
+
+
+def older():
+    """Whether the realm launched without this codex, or with its version 1. Then it keeps what it had until it votes
+    otherwise: what restricts rights does not reach back (CE Art. 9.3), and nobody voted here for what a new realm starts with."""
+    return bool(realm.memory.get("older") or realm.stage != "setup" and not realm.memory.get("departments"))
 
 
 def name_and_registration(name):
@@ -27,9 +55,9 @@ def vote_together():
     """What the whole realm decides goes to a vote of its members. A realm starts with a root department that one person
     may decide for (1 of 1), as its founder does in setup; left so, whoever holds the permission would decide alone.
     The votes are counted by the realm's own rules, not by this one. A people decides by voting (GG Art. 20, CE Art. 23). A stricter rule that the realm set stays."""
-    rule = realm.call("department_get", department="Administration")["department"]["policy"] or {}
+    rule = realm.call("department_get", department=ROOT)["department"]["policy"] or {}
     if one_decides(rule):
-        realm.effect("department_set_policy", department="Administration", m=2, n=2)
+        realm.effect("department_set_policy", department=ROOT, m=2, n=2)
 
 
 def since_billing():

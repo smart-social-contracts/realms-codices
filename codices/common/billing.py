@@ -7,13 +7,13 @@ from ggg_sdk import hook, realm
 
 from .debts import bill, start_collecting
 from .payroll import start_payroll
-from .settings import BILLING, DASHBOARD, EVERY, since_billing, vote_together
+from .settings import BILLING, DASHBOARD, EVERY, fee, since_billing, vote_together
 
 PAGE = 100  # members billed in a run
 
 
 def membership_fee():
-    return realm.setting("fees.monthly_membership") or realm.setting("fees.registration", 0)
+    return fee("monthly_membership", realm.setting("fees.registration", 0))
 
 
 def enter(stage):
@@ -22,8 +22,8 @@ def enter(stage):
     vote_together()
     if stage != "beta":
         return {"skipped": stage}
-    if membership_fee() > 0:
-        realm.remember({**realm.memory, "billing": first_page()})
+    if membership_fee() > 0 or every_month():  # a fee that is 0 now may be raised later
+        realm.effect("codex_remember", part="billing", memory=first_page())
         start_billing()
     start_payroll()
     start_collecting()
@@ -48,24 +48,24 @@ def first_page():
 def bill_beta(args):
     """The membership invoice of the next page of those who were members at beta or, where the fee is for every month, when
     the month began. Whoever joins later has the invoice of who joins instead."""
-    places, fee, start = realm.memory.get("billing") or {}, membership_fee(), since_billing()[:7]
+    places, due_each, start = realm.memory.get("billing") or {}, membership_fee(), since_billing()[:7]
     if realm.stage not in BILLING:
         return {"more": False}
-    if fee > 0 and every_month() and not places.get("next") and places.get("month", start) != realm.today[:7]:
+    if due_each > 0 and every_month() and not places.get("next") and places.get("month", start) != realm.today[:7]:
         places = first_page()
     if not places.get("next"):
         return {"more": False}
     members, after = next_members(places)
-    due = [u["id"] for u in members if fee > 0 and u.get("status") == "active" and "admin" not in u.get("profiles", [])]
+    due = [u["id"] for u in members if due_each > 0 and u.get("status") == "active" and "admin" not in u.get("profiles", [])]
     # In the message that bills them: a run the realm cannot finish leaves neither, and the next one bills the same page.
     # The invoices come first, one after the other, so that their numbers make one run.
-    realm.remember({**realm.memory, "billed": bill(due, fee, "membership"), "billing": {**places, "next": after}})
+    realm.remember({**realm.memory, "billed": bill(due, due_each, "membership"), "billing": {**places, "next": after}})
     for user in due:
         realm.notify(user, "Tax / membership fee due",
                      ("The realm has entered **beta**: taxes and fees are now active." if places.get("month", start) == start
                       else "This is the membership fee of a new month.")
                      + " Please settle your membership invoice (`%s %s`) in the *Invoices* section."
-                     % (fee, realm.currency), "billing", DASHBOARD)
+                     % (due_each, realm.currency), "billing", DASHBOARD)
     return {"more": bool(after)}
 
 

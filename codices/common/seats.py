@@ -12,7 +12,7 @@
 # A department that ``decides`` nothing, such as judges who only work on cases, has to get one vote more than it has seats:
 # the one above it decides on its seats and its money.
 
-from ggg_sdk import hook, realm
+from ggg_sdk import hook, key, realm
 
 from .departments import DEPARTMENTS
 
@@ -23,6 +23,11 @@ def policy(department, seats=None):
     if not department.get("decides", True):
         return {"m": n + 1, "n": n + 1}
     return {"m": n if department.get("unanimous") else n // 2 + 1, "n": n}
+
+
+def key_of(department, position):
+    """The name of a seat, and of the profile with its permissions."""
+    return key(department["name"], position["title"])
 
 
 def seats_of(rule, department):

@@ -22,8 +22,8 @@ codices/common/       what the codices share; a file of the same name in a codex
 ├── debts.py          who does not pay: surcharge, suspension, and their end
 ├── updates.py        what a new version changes in a realm that runs an earlier one
 ├── seats.py          how many seats decide, also when their number changes
-├── courts.py         the three courts, and what a judge may do
-└── settings.py       names the files share
+├── launch.py         the launch: the founder's powers end, and an invitation gives no role
+└── settings.py       what the files share: names, fees, the three courts and what a judge may do
 ```
 
 A change in `codices/common` changes every codex: build all three, and give each a new version.

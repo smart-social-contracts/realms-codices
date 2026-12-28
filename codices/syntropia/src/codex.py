@@ -11,19 +11,21 @@ Money works as in the other codices (codices/common), whose comments name the co
 from ggg_sdk import hook
 
 from .billing import bill_beta, enter
-from .debts import check_appointment, collect_taxes, settle
-from .growth import count_citizens
-from .newcomers import DEPOSIT, admit, assign_quarter, on_user_register
+from .debts import DEPOSIT, check_appointment, collect_taxes, settle
+from .growth import count_citizens, start_counting
+from .launch import launch
+from .newcomers import admit, assign_quarter, on_user_register
 from .payroll import pay_salaries
 from .seats import on_seats_change
-from .setup import hand_over, init
-from .taxes import bill_taxes
+from .setup import init
+from .taxes import bill_taxes, start_taxes
 
 
 @hook
 def on_stage_change(args):
-    if args.get("stage") == "alpha":
-        hand_over()
+    if launch(hand_over=True):
+        start_counting()
+        start_taxes()
     return enter(args.get("stage"))
 
 

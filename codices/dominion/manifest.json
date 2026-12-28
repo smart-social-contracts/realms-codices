@@ -46,6 +46,8 @@
     "position_edit",
     "position_close",
     "codex_remember",
+    "role_revoke",
+    "proposal_list",
     "appoint"
   ],
   "show_in_sidebar": false,

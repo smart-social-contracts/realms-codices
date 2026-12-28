@@ -8,7 +8,7 @@ The realm keeps the helpers' seats in two departments. Neither ``decides``, so w
 are for the whole city, which can remove a helper at any time.
 """
 
-from .courts import JUDGE
+from .settings import JUDGE
 
 REGISTRY = {
     "name": "Registry",

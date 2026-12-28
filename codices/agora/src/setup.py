@@ -3,6 +3,7 @@
 from ggg_sdk import hook, realm
 
 from .debts import start_collecting
+from .launch import let_members_vote
 from .payroll import start_payroll
 from .seats import ask_for_majority
 from .settings import BILLING, name_and_registration, one_decides, vote_together
@@ -24,6 +25,7 @@ def init(args):
     remember_version()
     if realm.stage != "setup":
         vote_together()
+        let_members_vote()
     if realm.stage in BILLING:
         start_payroll()
         start_collecting()

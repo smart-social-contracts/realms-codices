@@ -6,23 +6,23 @@ from .billing import start_billing
 from .debts import start_collecting
 from .payroll import start_payroll
 from .rule import watch_the_government
-from .settings import BILLING, EVERY, name_and_registration, vote_together
+from .settings import BILLING, EVERY, name_and_registration, older, vote_together
 from .updates import create_departments, remember_version, set_voting_rules
 from .words import NAME
 
 
 @hook
 def init(args):
-    """In a new realm, the voting rules and the departments. A realm launched on version 1, a direct democracy, keeps its
-    citizens' vote and its voting rules: who voted for a new version did not vote to lose the vote. It gets the Government as
-    a department like any other, and takes the vote away, if it wants, by editing the profile `member`."""
-    launched = realm.stage != "setup"
-    older = realm.memory.get("citizens_decide") or launched and not realm.memory.get("departments")
-    if not older:
+    """In a new realm, the voting rules and the departments. A realm launched on version 1, a direct democracy, or on
+    another codex keeps its citizens' vote, its administrators and its voting rules: who voted for this version did not vote
+    to lose the vote. It gets the Government as a department like any other. Taking the citizens' vote away would then need a
+    vote in which they vote, to edit the profile `member`."""
+    launched, keeps = realm.stage != "setup", older()
+    if not keeps:
         name_and_registration(NAME)
         set_voting_rules()
     create_departments()
-    remember_version(citizens_decide=bool(older))
+    remember_version(older=keeps)
     if launched:
         vote_together()
         realm.schedule(watch_the_government, EVERY)

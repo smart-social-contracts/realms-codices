@@ -1,6 +1,7 @@
 """Dominion on the realm's own code: the Government decides everything, and nobody else votes."""
 
 import pytest
+from api import setup
 from ggg import CodexMemory, Court, Department, Proposal, Realm, User, UserProfile
 from kit import denied, fire_timers, later, ok, rows
 from town import (DAY, FOUNDER, fire, found, give, healthy, holders, invoices, join, package, pay, propose, run, standing,
@@ -19,15 +20,13 @@ def citizens_vote():
 
 @pytest.fixture
 def realm():
-    """Launched with three of the five seats taken and more citizens than ministers. The founder has no seat and, so that
-    only the Government is left to decide, is no administrator either."""
+    """Launched with three of the five seats taken and more citizens than ministers. The founder has no seat."""
     found("dominion")
     for name in MINISTERS + CITIZENS:
         join(name)
     for name in MINISTERS:
         ok("appoint", FOUNDER, position="government.minister", user=name)
     ok("setup_launch", FOUNDER)
-    User[FOUNDER].profiles = [UserProfile["member"]]
     assert healthy()
     later(60)
 
@@ -75,7 +74,7 @@ def test_no_minister_acts_alone(realm):
              "transfer_create": {"fund": "ROOT", "to": "ana", "amount": 1}}
     for op, args in calls.items():
         assert ok(op, "gina", **args).get("requires_vote"), op
-    for op, args in {"invite_create": {"code": "Y" * 20}, "role_assign": {"user": "ana", "profile": "admin"},
+    for op, args in {"role_assign": {"user": "ana", "profile": "admin"},
                      "profile_edit": {"profile": "member", "allowed_to": []}}.items():
         assert "needs" in denied(op, "gina", **args)
 
@@ -118,11 +117,76 @@ def test_with_nobody_in_the_government_the_citizens_decide_until_somebody_is(rea
     assert not citizens_vote() and holders("Government") == {"ana"}
 
 
-def test_a_government_that_lets_the_citizens_vote_is_not_overruled(realm):
+def let_citizens_vote():
     given = {"profile": "member", "allowed_to": sorted({*UserProfile["member"].allowed_to, *RIGHTS})}
     assert propose("gina", *MINISTERS, op="profile_edit", **given) == "executed"
+
+
+def test_a_government_that_lets_the_citizens_vote_is_not_overruled(realm):
+    let_citizens_vote()
     run("watch_the_government", 2)
     assert citizens_vote()
+
+
+def test_the_codex_takes_back_only_the_vote_it_lent(realm):
+    let_citizens_vote()
+    seats = [a for p in Department["Government"].positions for a in p.appointments]
+    for status in ("ended", "active"):
+        for a in seats:
+            a.status = status
+        run("watch_the_government")
+        assert citizens_vote() and healthy()
+
+
+def test_a_government_silent_for_a_year_lends_the_citizens_their_vote_until_it_acts(realm):
+    """Its ministers may be banned, or have lost their keys: the realm tells a codex only how many seats are taken."""
+    later(200 * DAY)
+    assert decided("gina", "realm_configure", *MINISTERS, manifesto="Obey") == "executed"
+    later(300 * DAY)
+    run("watch_the_government")
+    assert not citizens_vote()  # launched more than a year ago, and it decided something since
+    later(70 * DAY)
+    run("watch_the_government")
+    assert citizens_vote() and healthy()
+    assert propose("ana", *CITIZENS, op="realm_configure", manifesto="Bread") == "executed"
+    run("watch_the_government")
+    assert citizens_vote()  # what the citizens propose is not an act of the Government
+    ok("proposal_create", "gina", title="We are here", department="Government")
+    run("watch_the_government")
+    assert not citizens_vote() and healthy()
+
+
+def test_a_fee_of_nothing_is_not_billed_and_one_raised_later_is():
+    found("dominion", fees={"registration": 1e-9, "monthly_membership": 0, "every_month": True})
+    join("ana")
+    ok("setup_launch", FOUNDER)
+    later(60)
+    assert propose(FOUNDER, FOUNDER, op="realm_stage_set", stage="beta") == "executed"
+    fire()
+    join("ben", FOUNDER)
+    assert invoices("ana") == invoices("ben") == [] and healthy()
+    assert propose(FOUNDER, FOUNDER, op="codex_setting_set", path="fees.monthly_membership", value=2) == "executed"
+    later(31 * DAY)
+    run("bill_beta", 2)
+    assert [len(invoices(name, "membership")) for name in ("ana", "ben", FOUNDER)] == [1, 1, 1]
+
+
+def test_a_quarter_launched_in_the_stage_of_its_capital_is_handed_over_too(monkeypatch):
+    monkeypatch.setattr(setup, "launch_stage", lambda: "beta")
+    found("dominion")
+    join("ana")
+    ok("setup_launch", FOUNDER)
+    assert Realm["1"].status == "beta" and healthy() and not citizens_vote() and holders("Government") == {FOUNDER}
+    assert {p.id for p in User[FOUNDER].profiles} == {"member"}
+    memory = rows(CodexMemory)[0].memory
+    assert memory["launched"] and memory["billing"] and memory["lent"] == []
+
+
+def test_a_realm_that_replaces_dominion_gives_its_citizens_their_vote_back(realm):
+    assert propose("gina", *MINISTERS, op="codex_install", **package("syntropia")) == "executed"
+    assert citizens_vote() and healthy() and holders("Government") == set(MINISTERS)  # it takes no office from anybody
+    later(60)
+    assert propose("ana", *CITIZENS, *MINISTERS, op="department_expel", department="Government", user="gina") == "executed"
 
 
 def test_from_beta_on_the_citizens_pay_and_the_government_is_paid(realm):
@@ -161,7 +225,7 @@ def test_a_realm_launched_as_a_direct_democracy_keeps_its_citizens_vote():
     assert propose("ana", *CITIZENS, op="codex_install", **package("dominion", version="2.0.1")) == "executed"
     run("watch_the_government", 2)
     assert citizens_vote() and healthy() and Realm["1"].manifest_data["governance"] == rules
-    assert [kept.memory["citizens_decide"] for kept in rows(CodexMemory)] == [True]
+    assert [kept.memory["older"] for kept in rows(CodexMemory)] == [True]
     assert propose("ana", *CITIZENS, op="codex_install", **package("dominion", version="2.0.2")) == "executed"
     run("watch_the_government")
     assert citizens_vote()

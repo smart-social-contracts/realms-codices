@@ -23,8 +23,8 @@ Comments name the countries a rule follows, with the provision.
 
 | Hook | What it does |
 |------|--------------|
-| `init` | Enforces invite-only registration, names the realm if unnamed, sets the quorum, threshold and days of a vote of the whole realm, creates the departments, their seats and the courts that do not exist yet, and changes in the others what this version changes. What the realm voted for itself stays |
-| `on_user_register` | Alpha: a welcome notice, nothing to pay. Beta/production: registration invoice + notice |
+| `init` | Enforces invite-only registration, names the realm if unnamed, sets the quorum, threshold and days of a vote of the whole realm, creates the departments, their seats and the courts that do not exist yet, and changes in the others what this version changes. What the realm voted for itself stays. In setup, where nobody has voted yet, a department that another codex left under the same name becomes Agora's |
+| `on_user_register` | Alpha: a welcome notice, nothing to pay. Beta/production: registration invoice + notice. Nothing for a member who uses another invitation |
 | `on_stage_change` | Entering beta: the start of the three functions below |
 | `bill_beta` | Every hour from beta on, 100 members at a time until each who was one at beta had their turn: a membership invoice, except for administrators |
 | `pay_salaries` | Every hour from beta on: each department pays up to 50 of the salaries it owes of each month, the oldest month first and at most a year back, as far as its fund goes. Up to 30 % of a salary pays the employee's own overdue taxes and fees, never a court's fine |
