@@ -75,7 +75,7 @@ def enter(realm, stage):
 
 def paid(realm):
     """What each member holds on the ledger, those with nothing left out."""
-    return {name: held for name in [*CITIZENS, "ada"] if (held := realm.purse(name))}
+    return {name: held for name in [*CITIZENS, "ada", "founder"] if (held := realm.purse(name))}
 
 
 def decide(realm, op, **args):
@@ -97,7 +97,7 @@ def test_nobody_is_billed_or_paid_in_alpha(agora):
     asked = agora.ok("governance_update", "sara", voting_window=3600)["proposal"]
     assert agora.read("proposal_get", proposal=asked)["proposal"]["status"] == "voting"
     fund_departments(agora)
-    assert all(agora.invoices(name, "membership") == [] for name in [*CITIZENS, "ada"])
+    assert all(agora.invoices(name, "membership") == [] for name in [*CITIZENS, "ada", "founder"])
     assert paid(agora) == {}
     assert {f: agora.funds()[f] for f in FUNDS.values()} == dict.fromkeys(FUNDS.values(), SHARE)
 

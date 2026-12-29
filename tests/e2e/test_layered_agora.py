@@ -14,7 +14,7 @@ EU, SPAIN = "eu", "eu/es"
 RECORD = "https://legislation.example.test/eu/record.json"
 AGORA = {f"{SPAIN}/{p.stem}": p.read_bytes() for p in sorted((TREE / "agora").glob("*.py"))}
 PARLIAMENT = ["sara", "rosa", "raul", "rita"]  # four of the six seats: enough to decide
-CITIZENS = [*PARLIAMENT, "carl", "tina", "nora"]  # nora holds no office; the founder is an administrator, whom Agora does not bill
+CITIZENS = [*PARLIAMENT, "carl", "tina", "nora"]  # nora holds no office; the founder is an administrator, who is not billed
 DAY = 86400
 
 
@@ -35,6 +35,8 @@ class Spain:
                  token_canister_id=self.ledger.id)
         self.installs(AGORA, lambda args: realm.ok("codex_install", "founder", **args))
         realm.ok("department_set_policy", "founder", department="Administration", m=2, n=2)  # the launch asks for it
+        # Refused from Realms GOS 0.9.0 on, where the founder is one already.
+        realm.call("role_assign", {"user": self.net.people["founder"], "profile": "admin"}, sender=CONTROLLER)
         realm.ok("setup_launch", "founder")
         realm.ok("invite_create", "ctl", max_uses=20, code="CENSUS")
         for name in CITIZENS:
@@ -156,6 +158,7 @@ def test_in_beta_the_members_are_billed_each_month_and_the_officers_paid(spain):
     spain.net.wait(31 * DAY)
     spain.hours(2)
     assert [len(spain.invoices(n, "membership")) for n in CITIZENS] == [2] * len(CITIZENS)
+    assert spain.invoices("founder", "membership") == [] and spain.ledger.balance(spain.net.people["founder"]) == 0
     assert FEE > 0 and spain.ledger.balance(spain.net.people["rosa"]) > 7000 * UNIT
 
 
