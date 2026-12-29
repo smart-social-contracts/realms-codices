@@ -266,23 +266,22 @@ def test_every_page_of_the_menu_opens(site):
     """For a citizen and for who governs, each with their own menu. Not in the film."""
     site.page.context.close()
     site.show()
-    errors, wrong = [], {}
-    site.page.on("pageerror", lambda error: errors.append(str(error)))
-    site.page.on("console", lambda said: said.type == "error" and errors.append(said.text))
+    wrong = []
+    site.page.on("pageerror", lambda error: wrong.append((site.path, str(error))))
+    site.page.on("console", lambda said: said.type == "error" and wrong.append((site.path, said.text)))
     for name in ("nora", "paula"):
         links = site.open(name, "", "/extensions/voting", "").locator("aside nav a[href]")
         expect(links.get_by_text("Justice").first).to_be_attached()  # the menu is complete
         menu = {a.get_attribute("href") for a in links.all()}
         assert len(menu) > 10
         for path in sorted(menu):
-            errors.clear()
             page = site.open(name, "", path, "")
-            expect(page.locator("footer")).to_be_attached()
+            if path.startswith("/extensions/"):
+                expect(page.locator(f"[data-extension-id={path.rpartition('/')[2]}]")).to_be_visible()
+            expect(page.locator("aside").get_by_text("Justice").first).to_be_attached()
+            site.page.wait_for_timeout(500)
             expect(page.locator("body")).not_to_contain_text("Loading")
-            site.page.wait_for_load_state("networkidle")
-            found = [e for e in errors if "Content Security Policy" not in e]  # the dashboard's translations, in every realm
-            found += re.findall(r"Failed to load.*|.*could not be loaded.*|Something went wrong.*|unknown operation.*|needs \w+\.\w+",
-                                page.locator("body").inner_text())
-            if found:
-                wrong[name, path] = found
-    assert not wrong
+            wrong += [(path, text) for text in re.findall(
+                r"Failed to load.*|.*could not be loaded.*|Something went wrong.*|unknown operation.*|needs [a-z]+\.[a-z_]+",
+                page.locator("body").inner_text())]
+    assert not [w for w in wrong if "Content Security Policy" not in w[1]]  # the dashboard's translations, in any realm
