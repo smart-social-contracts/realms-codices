@@ -11,10 +11,6 @@ CITIZENS = ["ana", "ben"]
 DAY = 86400
 
 
-def government(realm, op, **args):
-    return realm.vote("Government", MINISTERS, op, **args)
-
-
 def whole_realm(realm, voters, op, **args):
     """``voters`` vote yes on what the whole realm decides: how it ends once its day is over."""
     asked = realm.ok(op, voters[0], **args)["proposal"]
@@ -27,8 +23,7 @@ def whole_realm(realm, voters, op, **args):
 
 
 def ministers(realm):
-    seats = realm.read("department_get", department="Government")["positions"]
-    return sum(int(p["filled"]) for p in seats)
+    return sum(int(p["filled"]) for p in realm.read("department_get", department="Government")["positions"])
 
 
 @pytest.fixture(scope="module")
@@ -50,8 +45,8 @@ def test_the_head_alone_fills_the_government_a_day_later(dominion):
 
 
 def test_from_then_on_its_majority_decides_at_once(dominion):
-    government(dominion, "appoint", position="justice.judge", user=dominion.who("ben"))
-    government(dominion, "realm_stage_set", stage="beta", department="Government")
+    dominion.vote("Government", MINISTERS, "appoint", position="justice.judge", user=dominion.who("ben"))
+    dominion.vote("Government", MINISTERS, "realm_stage_set", stage="beta", department="Government")
     dominion.hours(1)
     assert dominion.stage() == "beta" and dominion.healthy()
 

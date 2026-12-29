@@ -283,6 +283,6 @@ def test_every_page_of_the_menu_opens(site):
             site.page.wait_for_timeout(500)
             expect(page.locator("body")).not_to_contain_text("Loading")
             wrong += [(path, text) for text in re.findall(
-                r"Failed to load.*|.*could not be loaded.*|Something went wrong.*|unknown operation.*|needs [a-z]+\.[a-z_]+",
+                r"Failed to load.*|.*could not be (?:loaded|read).*|Something went wrong.*|unknown operation.*|needs [a-z]+\.[a-z_]+",
                 page.locator("body").inner_text())]
     assert not [w for w in wrong if "Content Security Policy" not in w[1]]  # the dashboard's translations, in any realm

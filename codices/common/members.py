@@ -4,7 +4,7 @@ from ggg_sdk import hook, realm
 
 from .debts import bill
 from .launch import arrives
-from .settings import BILLING, DASHBOARD, fee
+from .settings import BILLING, DASHBOARD, fee, price
 from .words import BILLED, NAME, WELCOME
 
 
@@ -17,8 +17,8 @@ def on_user_register(args):
     if stage in BILLING and due > 0:
         runs = bill([user], due, "registration")
         realm.effect("codex_remember", part="billed", memory=runs)
-        realm.notify(user, "Welcome to " + NAME, BILLED + " Please settle your registration invoice (`%s %s`) in the "
-                     "*Invoices* section. The **AI Assistant** can help you at any time." % (due, realm.currency),
+        realm.notify(user, "Welcome to " + NAME, BILLED + " Please settle your registration invoice (`%s`) in the "
+                     "*Invoices* section. The **AI Assistant** can help you at any time." % price(due),
                      "welcome", DASHBOARD)
         return {"invoice": runs[-1][0]}
     realm.notify(user, "Welcome to " + NAME, WELCOME + " Questions? Ask the **AI Assistant**.", "welcome", DASHBOARD)

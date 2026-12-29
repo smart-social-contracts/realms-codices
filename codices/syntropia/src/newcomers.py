@@ -12,7 +12,7 @@ from ggg_sdk import hook, realm
 
 from .debts import DEPOSIT
 from .launch import arrives
-from .settings import DASHBOARD, fee
+from .settings import DASHBOARD, fee, price
 
 NAME = "Syntropia"
 
@@ -29,9 +29,9 @@ def on_user_register(args):
     invoice = realm.invoice(user, deposit, DEPOSIT, realm.setting("membership.invoice_validity_days", 30))
     realm.effect("user_set_status", user=user, status="suspended", reason=DEPOSIT)
     realm.notify(user, "Welcome to " + NAME,
-                 "One step is left to become a citizen of **%s**: **pay your deposit** (%s), `%s %s`, in the *Invoices* "
+                 "One step is left to become a citizen of **%s**: **pay your deposit** (%s), `%s`, in the *Invoices* "
                  "section. From then on you vote and propose like everybody else. The **AI Assistant** can guide you."
-                 % (NAME, realm.setting("lifecycle.deposit_label", "a house in a zone"), deposit, realm.currency),
+                 % (NAME, realm.setting("lifecycle.deposit_label", "a house in a zone"), price(deposit)),
                  "welcome", DASHBOARD)
     return {"invoice": invoice["invoice"]}
 

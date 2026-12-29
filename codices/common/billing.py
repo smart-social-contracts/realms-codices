@@ -7,7 +7,7 @@ from ggg_sdk import hook, realm
 
 from .debts import bill, start_collecting
 from .payroll import start_payroll
-from .settings import BILLING, DASHBOARD, EVERY, fee, since_billing, vote_together
+from .settings import BILLING, DASHBOARD, EVERY, fee, price, since_billing, vote_together
 
 PAGE = 100  # members billed in a run
 
@@ -64,8 +64,8 @@ def bill_beta(args):
         realm.notify(user, "Tax / membership fee due",
                      ("The realm has entered **beta**: taxes and fees are now active." if places.get("month", start) == start
                       else "This is the membership fee of a new month.")
-                     + " Please settle your membership invoice (`%s %s`) in the *Invoices* section."
-                     % (due_each, realm.currency), "billing", DASHBOARD)
+                     + " Please settle your membership invoice (`%s`) in the *Invoices* section."
+                     % price(due_each), "billing", DASHBOARD)
     return {"more": bool(after)}
 
 

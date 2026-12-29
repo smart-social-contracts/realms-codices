@@ -4,7 +4,7 @@ import pytest
 import world
 from api import codex as codices
 from core import auth, op
-from ggg import CodexMemory, Court, Department, Proposal, Realm, TaxDeclaration, TaxPolicy, Transfer, User, UserProfile
+from ggg import CodexMemory, Court, Department, Notification, Proposal, Realm, TaxDeclaration, TaxPolicy, Transfer, User, UserProfile
 from kit import denied, later, ok, rows
 from town import DAY, FOUNDER, fire, found, give, healthy, holders, invoices, join, package, pay, propose, run, standing, vote
 
@@ -150,6 +150,7 @@ def test_every_month_the_citizens_are_billed_and_the_helpers_paid(city):
         give(fund, 10**13)
     beta()
     assert [len(invoices(name, "membership")) for name in CITIZENS] == [1] * 4
+    assert sum("`0.0000005 REALM`" in n.body for n in rows(Notification)) == 4
     for months in (2, 3, 4):
         later(31 * DAY)
         run("bill_beta", 2)

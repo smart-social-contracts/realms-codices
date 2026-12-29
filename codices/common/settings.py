@@ -31,6 +31,11 @@ def fee(name, otherwise=0):
     return amount if realm.units(amount) > 0 else 0
 
 
+def price(amount):
+    """``amount`` of the manifest as people write it: 0.0000005 ICP, and not 5e-07 ICP."""
+    return "%s %s" % (("%.12f" % amount).rstrip("0").rstrip("."), realm.currency)
+
+
 def remembered():
     """What the codex remembers when it is installed. After the launch, nothing of a realm that had only tried it in setup:
     the realm launched on another codex."""

@@ -44,6 +44,11 @@ def fee(name, otherwise=0):
     return amount if realm.units(amount) > 0 else 0
 
 
+def price(amount):
+    """``amount`` of the manifest as people write it: 0.0000005 ICP, and not 5e-07 ICP."""
+    return "%s %s" % (("%.12f" % amount).rstrip("0").rstrip("."), realm.currency)
+
+
 def remembered():
     """What the codex remembers when it is installed. After the launch, nothing of a realm that had only tried it in setup:
     the realm launched on another codex."""
@@ -449,8 +454,8 @@ def bill_beta(args):
         realm.notify(user, "Tax / membership fee due",
                      ("The realm has entered **beta**: taxes and fees are now active." if places.get("month", start) == start
                       else "This is the membership fee of a new month.")
-                     + " Please settle your membership invoice (`%s %s`) in the *Invoices* section."
-                     % (due_each, realm.currency), "billing", DASHBOARD)
+                     + " Please settle your membership invoice (`%s`) in the *Invoices* section."
+                     % price(due_each), "billing", DASHBOARD)
     return {"more": bool(after)}
 
 
@@ -647,8 +652,8 @@ def on_user_register(args):
     if stage in BILLING and due > 0:
         runs = bill([user], due, "registration")
         realm.effect("codex_remember", part="billed", memory=runs)
-        realm.notify(user, "Welcome to " + NAME, BILLED + " Please settle your registration invoice (`%s %s`) in the "
-                     "*Invoices* section. The **AI Assistant** can help you at any time." % (due, realm.currency),
+        realm.notify(user, "Welcome to " + NAME, BILLED + " Please settle your registration invoice (`%s`) in the "
+                     "*Invoices* section. The **AI Assistant** can help you at any time." % price(due),
                      "welcome", DASHBOARD)
         return {"invoice": runs[-1][0]}
     realm.notify(user, "Welcome to " + NAME, WELCOME + " Questions? Ask the **AI Assistant**.", "welcome", DASHBOARD)

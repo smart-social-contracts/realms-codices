@@ -44,6 +44,11 @@ def fee(name, otherwise=0):
     return amount if realm.units(amount) > 0 else 0
 
 
+def price(amount):
+    """``amount`` of the manifest as people write it: 0.0000005 ICP, and not 5e-07 ICP."""
+    return "%s %s" % (("%.12f" % amount).rstrip("0").rstrip("."), realm.currency)
+
+
 def remembered():
     """What the codex remembers when it is installed. After the launch, nothing of a realm that had only tried it in setup:
     the realm launched on another codex."""
@@ -444,8 +449,8 @@ def bill_beta(args):
         realm.notify(user, "Tax / membership fee due",
                      ("The realm has entered **beta**: taxes and fees are now active." if places.get("month", start) == start
                       else "This is the membership fee of a new month.")
-                     + " Please settle your membership invoice (`%s %s`) in the *Invoices* section."
-                     % (due_each, realm.currency), "billing", DASHBOARD)
+                     + " Please settle your membership invoice (`%s`) in the *Invoices* section."
+                     % price(due_each), "billing", DASHBOARD)
     return {"more": bool(after)}
 
 
@@ -687,9 +692,9 @@ def on_user_register(args):
     invoice = realm.invoice(user, deposit, DEPOSIT, realm.setting("membership.invoice_validity_days", 30))
     realm.effect("user_set_status", user=user, status="suspended", reason=DEPOSIT)
     realm.notify(user, "Welcome to " + NAME,
-                 "One step is left to become a citizen of **%s**: **pay your deposit** (%s), `%s %s`, in the *Invoices* "
+                 "One step is left to become a citizen of **%s**: **pay your deposit** (%s), `%s`, in the *Invoices* "
                  "section. From then on you vote and propose like everybody else. The **AI Assistant** can guide you."
-                 % (NAME, realm.setting("lifecycle.deposit_label", "a house in a zone"), deposit, realm.currency),
+                 % (NAME, realm.setting("lifecycle.deposit_label", "a house in a zone"), price(deposit)),
                  "welcome", DASHBOARD)
     return {"invoice": invoice["invoice"]}
 
