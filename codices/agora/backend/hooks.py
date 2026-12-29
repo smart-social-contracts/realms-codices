@@ -1,4 +1,4 @@
-# Built from codices/agora/src by scripts/build_codex.py: edit those files, not this one.
+# Built from codices/agora/src and codices/common by scripts/build_codex.py: edit those files, not this one.
 """Agora: a parliamentary democracy, for an existing public administration moving its IT to Realms 1-to-1.
 
 Parliament appoints the Government and the judges and can remove them, and the Government runs the realm's services with
@@ -16,12 +16,61 @@ from ggg_sdk import hook, key, realm
 # --- settings.py ---
 # What the other files share.
 
-NAME = "Agora"
 BILLING = ("beta", "production")
 DASHBOARD = "/extensions/member_dashboard"
 EVERY = 3600  # seconds between two runs of a scheduled function
 DAY = 86400
 PERCENT = 1_000_000  # a share is in hundred-millionths
+ROOT = "Administration"  # the department every realm starts with, where the whole realm decides
+
+# Three levels, named as the federal courts of the United States, whose constitution sets the Supreme Court and leaves
+# the ones below it to Congress (Art. III, section 1). Appeals go from a court to its parent, which comes before it.
+COURTS = [
+    {"name": "Supreme Court", "level": "supreme", "jurisdiction": "Realm-wide", "scope": "capital"},
+    {"name": "Court of Appeals", "level": "appellate", "jurisdiction": "Realm-wide — Appeals", "scope": "capital",
+     "parent": "Supreme Court"},
+    {"name": "District Court", "level": "first_instance", "jurisdiction": "General", "scope": "quarter",
+     "parent": "Court of Appeals"},
+]
+
+# What a judge does alone, in the cases of the court where they sit.
+JUDGE = ["dispute.view_all", "dispute.accept", "dispute.reject", "dispute.assign", "evidence.evaluate", "resolution.draft",
+         "resolution.issue", "resolution.finalize", "resolution.query", "resolution.modify_terms",
+         "resolution.link_contract", "appeal.allow", "fine.apply", "nft.freeze", "document.manage", "notification.send"]
+
+
+def fee(name, otherwise=0):
+    """A fee of the manifest, or 0 where it comes to nothing in the realm's currency, which bills no invoice of 0."""
+    amount = realm.setting("fees." + name, otherwise)
+    return amount if realm.units(amount) > 0 else 0
+
+
+def price(amount):
+    """``amount`` of the manifest as people write it: 0.0000005 ICP, and not 5e-07 ICP."""
+    return "%s %s" % (("%.12f" % amount).rstrip("0").rstrip("."), realm.currency)
+
+
+def remembered():
+    """What the codex remembers when it is installed. After the launch, nothing of a realm that had only tried it in setup:
+    the realm launched on another codex."""
+    tried = realm.stage != "setup" and realm.memory.get("launched") is False
+    return {} if tried else realm.memory
+
+
+def older():
+    """When the codex is installed: whether the realm launched without it, or with its version 1. Then it keeps what it had
+    until it votes otherwise: what restricts rights does not reach back (CE Art. 9.3), and nobody voted here for what a new
+    realm starts with."""
+    return bool(remembered().get("older") or realm.stage != "setup" and not remembered().get("departments"))
+
+
+def name_and_registration(name):
+    """The codex's registration policy, and a ``name`` for a realm that has none."""
+    wanted = {"open_registration": realm.setting("onboarding.registration.open_registration", False)}
+    if not realm.info.get("name"):
+        wanted["name"] = name
+    if any(realm.info.get(k) != v for k, v in wanted.items()):
+        realm.configure(**wanted)
 
 
 def one_decides(rule):
@@ -31,12 +80,11 @@ def one_decides(rule):
 
 def vote_together():
     """What the whole realm decides goes to a vote of its members. A realm starts with a root department that one person
-    may decide for (1 of 1), as its founder does in setup; left so, whoever holds the permission, such as any one member of
-    Parliament over the voting rules, would decide alone. The votes are counted by the realm's own rules, not by this one.
-    A people decides by voting (GG Art. 20, CE Art. 23). A stricter rule that the realm set stays."""
-    rule = realm.call("department_get", department="Administration")["department"]["policy"] or {}
+    may decide for (1 of 1), as its founder does in setup; left so, whoever holds the permission would decide alone.
+    The votes are counted by the realm's own rules, not by this one. A people decides by voting (GG Art. 20, CE Art. 23). A stricter rule that the realm set stays."""
+    rule = realm.call("department_get", department=ROOT)["department"]["policy"] or {}
     if one_decides(rule):
-        realm.effect("department_set_policy", department="Administration", m=2, n=2)
+        realm.effect("department_set_policy", department=ROOT, m=2, n=2)
 
 
 def since_billing():
@@ -46,7 +94,7 @@ def since_billing():
 
 
 # --- debts.py ---
-# Who does not pay their taxes and fees: a surcharge first, then their rights as a member, until they pay.
+# Who does not pay their taxes and fees: a surcharge first, and for a fee then their rights as a member, until they pay.
 
 # In steps, so that nobody is punished for an oversight:
 # 1. An invoice is due 30 days after it is sent (`membership.invoice_validity_days`).
@@ -57,13 +105,18 @@ def since_billing():
 #    penalty is not part of it (Art. 58.3, on tax penalties); a court's fine is the court's to enforce.
 # 4. If the realm pays them a salary, part of it pays the debt (see payroll.py).
 #
+# Step 3 is for what this codex billed itself: its fees and its surcharges on them. It remembers those invoices and their
+# amounts (`billed`), and its own bill starts the clock. It cannot read whether a tax was declared or assessed, so a tax
+# takes steps 2 and 4 only: the realm may vote on the rest.
+#
 # Step 3 is not taken from a country. In Spain only a final judgment takes the vote away (Ley Orgánica 5/1985, Art. 3), and
 # the United States forbid it for unpaid taxes in federal elections (Constitution, 24th Amendment). It is by rule, the same
-# for everyone, and nobody decides it case by case. An officer keeps the office they hold, and their vote in it.
+# for everyone, and nobody decides it case by case. An officer keeps the seat they hold, but does not act or vote in it
+# until they pay: the realm takes that from every suspended member.
 #
 # To dispute an invoice does not stop these steps, as an objection does not by itself in Germany (Abgabenordnung § 361).
 #
-# Parliament sets the number of each step (`parameters` in the manifest), within limits: a surcharge of 20 % at most (Spain,
+# The body that `parameters` in the manifest names sets the number of each step, within limits: a surcharge of 20 % at most (Spain,
 # Art. 28.4) and, not taken from a country, at least 15 days to pay (Spain gives 20 or more, Art. 62.2) and at most ten
 # years until step 3; 0 days of it suspends nobody.
 
@@ -73,11 +126,52 @@ ROUND = 20  # invoices a step looks for in a run and reads at a time, so it acts
 PAGES = 50  # times a step reads in a run: with more, a realm of many debts would pass the limit of one message
 TAXES = ["membership", "registration", "TaxDeclaration"]
 DEBTS = TAXES + ["surcharge"]
+KEPT = 7000  # characters of what this codex billed, of the 16,000 it may remember in all
 DEBT = "debt"  # the reason of a suspension that ends with the payment; another one is not this codex's to end
+DEPOSIT = "deposit"  # the reason of the invoice, and of the wait that ends with its payment, where a codex asks for one
+NO_OFFICE = {DEBT: "has fees or surcharges long overdue and takes no office until they are paid",
+             DEPOSIT: "takes no office before the deposit is paid"}
 
 
 def start_collecting():
     realm.schedule(collect_taxes, EVERY)
+
+
+def bill(users, fee, reason):
+    """An invoice of ``fee`` for each of ``users``. Returns all that is ``billed`` with them, to remember in this message."""
+    days = realm.setting("membership.invoice_validity_days", 30)
+    made = [realm.invoice(user, fee, reason, days)["invoice"] for user in users]
+    return billed() + ([[made[0], made[-1], realm.units(fee)]] if made else [])
+
+
+def billed():
+    """What this codex billed and does not know to be paid, the oldest first: runs ``[first, last, amount]`` of invoices by
+    their numbers. Past KEPT the shortest run goes, and suspends nobody any more."""
+    runs = []
+    for first, last, amount in realm.memory.get("billed") or []:
+        first, last = place_of(first), place_of(last)
+        if first and last and runs and runs[-1][1:] == [first - 1, amount]:
+            runs[-1][1] = last
+        elif first and last:
+            runs.append([first, last, amount])
+    while len(str(runs)) > KEPT:
+        runs.remove(min(runs, key=lambda run: run[1] - run[0]))
+    return runs
+
+
+def place_of(invoice):
+    """12 of ``INV-12``, and 0 of an invoice that the realm did not make."""
+    digits = str(invoice).rpartition("-")[2]
+    return int(digits) if digits.isdigit() else 0
+
+
+def vouched(invoice, runs):
+    """Whether ``invoice`` is one of ``runs`` and asks for no more than this codex billed. Found by halving."""
+    place, low, high = place_of(invoice["id"]), 0, len(runs)
+    while low < high:
+        middle = (low + high) // 2
+        low, high = (low, middle) if place <= runs[middle][1] else (middle + 1, high)
+    return low < len(runs) and runs[low][0] <= place and int(invoice["amount"]) <= runs[low][2]
 
 
 @hook
@@ -87,33 +181,43 @@ def collect_taxes(args):
     if realm.stage not in BILLING:
         return {"skipped": realm.stage}
     places = dict(realm.memory.get("debts") or {})
+    answered = places.pop("answered", None) or {}
+    places.pop("asked", None)  # as 2.0.0 kept it
     days, percent = realm.setting("taxes.suspend_after_days", 30), realm.setting("taxes.surcharge_percent", 5)
-    limit = realm.now - days * DAY
-    asked = places.get("asked") or {} if days > 0 else {}
-    to_suspend = [payer for payer in sorted(asked) if still_owes(payer, asked[payer], limit)]
+    limit, runs = realm.now - days * DAY, billed()
+    to_suspend = [payer for payer in sorted(answered) if days > 0 and still_owes(payer, answered[payer], limit, runs)]
     to_surcharge = batch(places, "surcharge", "overdue", realm.now, kinds=TAXES, surcharged=False) if percent > 0 else []
-    late = batch(places, "late", "overdue", limit, kinds=DEBTS, payer_status="active") if days > 0 else []
+    late = batch(places, "late", "overdue", limit, runs, kinds=DEBTS, payer_status="active") if days > 0 else []
     late = [i for i in late if i["payer"] not in to_suspend]
-    places["asked"] = {i["payer"]: [j["id"] for j in late if j["payer"] == i["payer"]] for i in late}
-    to_ask = (late + batch(places, "due", "pending", realm.now)
-              + batch(places, "suspended", "overdue", realm.now, kinds=DEBTS, payer_status="suspended"))
-    realm.remember({**realm.memory, "debts": places})
+    suspended = batch(places, "suspended", "overdue", realm.now, kinds=DEBTS, payer_status="suspended")
+    due = batch(places, "due", "pending", realm.now) + suspended
+    extra = [surcharge(i, percent) for i in to_surcharge]
+    extra = [e for i, e in zip(to_surcharge, extra) if vouched(i, runs)]
+    realm.remember({**realm.memory, "debts": places, "billed": runs + extra})
     for payer in to_suspend:
         suspend(payer[len("User:"):])
+    for payer in sorted({i["payer"] for i in suspended}):
+        restore(payer, runs)
     for i in to_surcharge:
-        surcharge(i, percent)
-    for i in to_ask:
+        warn(i, percent, vouched(i, runs))
+    # The next run suspends only for what the ledger answers in this one: a refresh that fails has no ``checked``.
+    answered = {i["payer"]: {} for i in late}
+    for i in late:
+        answered[i["payer"]][i["id"]] = realm.effect("invoice_refresh", invoice=i["id"])["checked"]
+    realm.effect("codex_remember", part="debts", memory={**places, "answered": answered})
+    for i in due:
         realm.effect("invoice_refresh", invoice=i["id"])
     return {}
 
 
-def batch(places, step, status, before, **filters):
-    """The next unpaid invoices due before ``before``. ``step`` goes on from where it stopped in the last run, and after the
-    last invoice from the first one again: old debts nobody pays do not hide the new ones."""
+def batch(places, step, status, before, runs=None, **filters):
+    """The next unpaid invoices due before ``before``, of ``runs`` only if it gets them. ``step`` goes on from where it
+    stopped in the last run, and after the last invoice from the first one again: old debts nobody pays do not hide the
+    new ones."""
     found, cursor = [], places.get(step) or 1
     for _ in range(PAGES):
         page = realm.call("invoice_due_list", **dict(filters, status=status, due_before=before, count=ROUND, **{"from": cursor}))
-        found += page["invoices"]
+        found += [i for i in page["invoices"] if runs is None or vouched(i, runs)]
         cursor = page.get("next")
         if not cursor or len(found) >= ROUND:
             break
@@ -121,56 +225,70 @@ def batch(places, step, status, before, **filters):
     return found
 
 
-def debts_of(payer, status, before):
-    return [i["id"] for i in realm.every("invoice_due_list", "invoices", payer=payer, status=status, due_before=before,
-                                         kinds=DEBTS)]
+def debts_of(payer, status, before, runs):
+    places = {"payer": runs[0][0] if runs else 1}
+    return [i["id"] for i in batch(places, "payer", status, before, runs, payer=payer, kinds=DEBTS)]
 
 
-def still_owes(payer, asked, limit):
-    """Whether one of the invoices ``asked`` about in the last run is unpaid and its payer a member in good standing."""
-    return (bool(set(asked) & set(debts_of(payer, "overdue", limit)))
+def still_owes(payer, answered, limit, runs):
+    """Whether an invoice the ledger ``answered`` about in the last run is unpaid and its payer a member in good standing."""
+    return (any(answered.get(i) == "1" for i in debts_of(payer, "overdue", limit, runs))
             and realm.call("member_standing", user=payer[len("User:"):])["status"] == "active")
 
 
 def surcharge(invoice, percent):
+    """Bill the surcharge. Returns the run of that one invoice."""
     amount = max(1, int(int(invoice["amount"]) * percent / 100))
-    realm.effect("invoice_surcharge", invoice=invoice["id"], amount=amount,
-                 due_at=realm.now + int(realm.setting("membership.invoice_validity_days", 30) * DAY))
+    extra = realm.effect("invoice_surcharge", invoice=invoice["id"], amount=amount,
+                         due_at=realm.now + int(realm.setting("membership.invoice_validity_days", 30) * DAY))["surcharge"]
+    return [extra, extra, amount]
+
+
+def warn(invoice, percent, suspends):
     if invoice["payer"].startswith("User:"):
         realm.notify(invoice["payer"][len("User:"):], "A payment is late",
-                     "Invoice %s is past its due date and takes a surcharge of %s %%. If it stays unpaid your membership "
-                     "may be suspended: no vote and no new office until you pay." % (invoice["id"], percent),
-                     "billing", DASHBOARD)
+                     "Invoice %s is past its due date and takes a surcharge of %s %%." % (invoice["id"], percent)
+                     + (" If it stays unpaid your membership may be suspended: no vote and no office until you pay."
+                        if suspends else ""), "billing", DASHBOARD)
 
 
 def suspend(user):
     realm.effect("user_set_status", user=user, status="suspended", reason=DEBT)
     realm.notify(user, "Your membership is suspended",
-                 "You have taxes or fees long overdue. You cannot vote or take a new office until you pay them; your "
-                 "rights come back by themselves when you do.", "billing", DASHBOARD)
+                 "You have fees or surcharges long overdue. You cannot vote, take a new office or act in the one you hold "
+                 "until you pay them; your rights come back by themselves when you do.", "billing", DASHBOARD)
 
 
-@hook
-def on_invoice_paid(args):
-    """The rights come back with the payment of the last late invoice."""
-    kind, _, user = args["payer"].partition(":")
-    if kind != "User" or args["reason"].partition(":")[0] not in DEBTS:
-        return {}
+def restore(payer, runs):
+    """The rights come back once nothing is late of what this codex billed."""
+    user = payer[len("User:"):]
     standing = realm.call("member_standing", user=user)
     if (standing["status"], standing["reason"]) != ("suspended", DEBT):
         return {}
     # One past its date is late, whether the realm has called it overdue yet or not.
-    if debts_of(args["payer"], "overdue", realm.now) or debts_of(args["payer"], "pending", realm.now):
+    if debts_of(payer, "overdue", realm.now, runs) or debts_of(payer, "pending", realm.now, runs):
         return {"still": "in debt"}
     realm.effect("user_set_status", user=user, status="active")
-    realm.notify(user, "Your membership is active again", "Thank you: your payment has arrived.", "billing", DASHBOARD)
+    realm.notify(user, "Your membership is active again", "No late fee or surcharge suspends it any more.", "billing",
+                 DASHBOARD)
     return {"restored": user}
+
+
+def settle(args):
+    """What a codex does when an invoice is paid. The rights come back with the payment of the last late invoice. What is paid is not remembered, but in a long run."""
+    if not args["payer"].startswith("User:") or args["reason"].partition(":")[0] not in DEBTS:
+        return {}
+    place, before = place_of(args["invoice"]), billed()
+    runs = [run for run in before if run[:2] != [place, place]]
+    if runs != before:
+        realm.effect("codex_remember", part="billed", memory=runs)
+    return restore(args["payer"], runs)
 
 
 @hook
 def check_appointment(args):
-    if args["status"] == "suspended" and args["reason"] == DEBT:
-        return {"refuse": "%s has taxes or fees long overdue and takes no office until they are paid" % args["user"]}
+    if args["status"] == "suspended" and args["reason"] in NO_OFFICE:
+        return {"refuse": "%s %s" % (args["user"], NO_OFFICE[args["reason"]])}
     return {}
 
 
@@ -255,7 +373,7 @@ ECONOMY = {
 # Judges are independent and bound only by the law (Germany, GG Art. 97; Spain, CE Art. 117).
 #
 # Not here yet: suspending or banning a member (`user.update_status`), which takes a vote of all members, except that a rule
-# suspends who does not pay their taxes until they do (see debts.py). In Spain it takes a final judgment to lose the vote
+# suspends who does not pay the realm's fees until they do (see debts.py). In Spain it takes a final judgment to lose the vote
 # (Ley Orgánica 5/1985, Art. 3), in Germany a conviction to lose the right to hold office (Strafgesetzbuch § 45). But
 # Parliament stands above Justice and may decide in its place, so a majority in Parliament could ban its opponents.
 #
@@ -263,6 +381,7 @@ ECONOMY = {
 # it takes more. Germany: only a court's decision (GG Art. 97). Spain: only for a cause the law names (CE Art. 117).
 # United States: impeachment, with two thirds of the Senate (Constitution, Art. I, section 3). United Kingdom: both
 # Houses, for a senior judge (Senior Courts Act 1981, section 11).
+
 JUSTICE = {
     "name": "Justice",
     "parent": "Parliament",
@@ -270,10 +389,7 @@ JUSTICE = {
     "fund": "DEPT-JUSTICE",
     # Not taken from a country: with a seat free the judges cannot pass a vote, so Parliament fills it.
     "unanimous": True,
-    "permissions": ["dispute.view_all", "dispute.accept", "dispute.reject", "dispute.assign", "evidence.evaluate",
-                    "resolution.draft", "resolution.issue", "resolution.finalize", "resolution.query",
-                    "resolution.modify_terms", "resolution.link_contract", "appeal.allow", "fine.apply",
-                    "nft.freeze", "document.manage", "notification.send"],
+    "permissions": JUDGE,
     "positions": [{"title": "judge", "headcount": 3, "salary": 5000}],
 }
 
@@ -287,6 +403,8 @@ JUSTICE = {
 # decide in its place: that is how Parliament appoints and removes the Government and the judges.
 
 DEPARTMENTS = [PARLIAMENT, GOVERNMENT, ECONOMY, JUSTICE]  # a parent comes before the departments under it
+PAID = [d["name"] for d in DEPARTMENTS]  # those whose salaries the codex pays
+HANDS_OVER = False  # the public administration that migrates keeps its administrators, who also invite (see common/launch.py)
 
 
 # --- payroll.py ---
@@ -326,9 +444,9 @@ def pay_salaries(args):
     months = months_owed(since_billing(), realm.today)
     there = {d["id"] for d in realm.every("department_list", "departments")}
     for month, since, until in months:
-        for d in DEPARTMENTS:
-            if d["name"] in there:
-                realm.effect("payroll_run", department=d["name"], period=month, limit=BATCH, since=since, until=until,
+        for name in PAID:
+            if name in there:
+                realm.effect("payroll_run", department=name, period=month, limit=BATCH, since=since, until=until,
                              withhold=int(realm.setting("taxes.withhold_percent", 30) * PERCENT), kinds=DEBTS)
     return {"months": [m[0] for m in months]}
 
@@ -361,39 +479,59 @@ PAGE = 100  # members billed in a run
 
 
 def membership_fee():
-    return realm.setting("fees.monthly_membership") or realm.setting("fees.registration", 0)
+    return fee("monthly_membership", realm.setting("fees.registration", 0))
 
 
-@hook
-def on_stage_change(args):
-    """From the launch on, the whole realm decides by a vote. Entering beta: every citizen gets a membership invoice and salaries and the follow-up of late payments start."""
+def enter(stage):
+    """From the launch on, the whole realm decides by a vote. Entering beta: every citizen gets a membership invoice and
+    salaries and the follow-up of late payments start."""
     vote_together()
-    if args.get("stage") != "beta":
-        return {"skipped": args.get("stage")}
-    if membership_fee() > 0:
-        realm.remember({**realm.memory, "billing": {"next": 1, "last": last_member()}})
-        realm.schedule(bill_beta, EVERY)
+    if stage != "beta":
+        return {"skipped": stage}
+    if membership_fee() > 0 or every_month():  # a fee that is 0 now may be raised later
+        realm.effect("codex_remember", part="billing", memory=first_page())
+        start_billing()
     start_payroll()
     start_collecting()
     return {}
 
 
+def start_billing():
+    realm.schedule(bill_beta, EVERY)
+
+
+def every_month():
+    """Whether the codex bills the fee every month (`fees.every_month` in its manifest), or only once, at beta."""
+    return realm.setting("fees.every_month", False)
+
+
+def first_page():
+    places = {"next": 1, "last": last_member()}
+    return {**places, "month": realm.today[:7]} if every_month() else places
+
+
 @hook
 def bill_beta(args):
-    """The membership invoice of the next page of those who were members at beta. Whoever joins later has their registration
-    invoice instead."""
-    places, fee = realm.memory.get("billing") or {}, membership_fee()
-    if not places.get("next") or realm.stage not in BILLING:
+    """The membership invoice of the next page of those who were members at beta or, where the fee is for every month, when
+    the month began. Whoever joins later has the invoice of who joins instead."""
+    places, due_each, start = realm.memory.get("billing") or {}, membership_fee(), since_billing()[:7]
+    if realm.stage not in BILLING:
+        return {"more": False}
+    if due_each > 0 and every_month() and not places.get("next") and places.get("month", start) != realm.today[:7]:
+        places = first_page()
+    if not places.get("next"):
         return {"more": False}
     members, after = next_members(places)
+    due = [u["id"] for u in members if due_each > 0 and u.get("status") == "active" and "admin" not in u.get("profiles", [])]
     # In the message that bills them: a run the realm cannot finish leaves neither, and the next one bills the same page.
-    realm.remember({**realm.memory, "billing": {**places, "next": after}})
-    for u in members:
-        if fee > 0 and u.get("status") == "active" and "admin" not in u.get("profiles", []):
-            realm.invoice(u["id"], fee, "membership", realm.setting("membership.invoice_validity_days", 30))
-            realm.notify(u["id"], "Tax / membership fee due",
-                         "The realm has entered **beta**: taxes and fees are now active. Please settle your membership "
-                         "invoice (`%s %s`) in the *Invoices* section." % (fee, realm.currency), "billing", DASHBOARD)
+    # The invoices come first, one after the other, so that their numbers make one run.
+    realm.remember({**realm.memory, "billed": bill(due, due_each, "membership"), "billing": {**places, "next": after}})
+    for user in due:
+        realm.notify(user, "Tax / membership fee due",
+                     ("The realm has entered **beta**: taxes and fees are now active." if places.get("month", start) == start
+                      else "This is the membership fee of a new month.")
+                     + " Please settle your membership invoice (`%s`) in the *Invoices* section."
+                     % price(due_each), "billing", DASHBOARD)
     return {"more": bool(after)}
 
 
@@ -421,28 +559,6 @@ def last_member():
     return low
 
 
-# --- members.py ---
-# What happens when someone joins.
-
-@hook
-def on_user_register(args):
-    """A registration invoice once the realm bills; before that, a welcome that says nothing is due."""
-    user, fee, stage = args["user"], realm.setting("fees.registration", 0), realm.stage
-    if stage in BILLING and fee > 0:
-        invoice = realm.invoice(user, fee, "registration", realm.setting("membership.invoice_validity_days", 30))
-        realm.notify(user, "Welcome to " + NAME,
-                     "Your account has been migrated into **%s**. Please settle your registration invoice "
-                     "(`%s %s`) in the *Invoices* section. The **AI Assistant** can help you at any time."
-                     % (NAME, fee, realm.currency), "welcome", DASHBOARD)
-        return {"invoice": invoice["invoice"]}
-    realm.notify(user, "Welcome to " + NAME,
-                 "Your account has been migrated into **%s** during the **%s** phase. **Nothing to pay for now.** "
-                 "Your member dashboard shows your declaration and any *potential future* tax deadlines so you "
-                 "can prepare ahead of the beta transition. Questions? Ask the **AI Assistant**." % (NAME, stage),
-                 "welcome", DASHBOARD)
-    return {"stage": stage}
-
-
 # --- seats.py ---
 # How many of a department's seats must agree.
 
@@ -454,6 +570,9 @@ def on_user_register(args):
 #   with too few people for its majority decides nothing, and the one above it does;
 # - it is never one person. A realm takes 1 of 1 for no vote at all, so a department of a single seat has to get two votes,
 #   which it cannot, and the one above it decides.
+#
+# A department that ``decides`` nothing, such as judges who only work on cases, has to get one vote more than it has seats:
+# the one above it decides on its seats and its money.
 
 
 
@@ -461,14 +580,26 @@ def on_user_register(args):
 def policy(department, seats=None):
     """More than half of the ``seats`` (at first, those the department starts with), or all of them where it says so."""
     n = max(2, seats or sum(p["headcount"] for p in department["positions"]))
+    if not department.get("decides", True):
+        return {"m": n + 1, "n": n + 1}
     return {"m": n if department.get("unanimous") else n // 2 + 1, "n": n}
 
 
+def key_of(department, position):
+    """The name of a seat, and of the profile with its permissions."""
+    return key(department["name"], position["title"])
+
+
+def seats_of(rule, department):
+    """How many seats ``rule`` was made for."""
+    return (rule.get("n") or 0) - (not department.get("decides", True))
+
+
 def ours(rule, department, seats):
-    """Whether ``rule`` is the majority Agora sets for the ``seats`` the department has or, some of them taken away, had. A
-    department that voted a rule of its own keeps it."""
-    n = rule.get("n") or 0
-    return bool(n) and n >= seats and rule["m"] == policy(department, n)["m"] and rule.get("threshold_of") != "cast"
+    """Whether ``rule`` is the majority the codex sets for the ``seats`` the department has or, some of them taken away,
+    had. A department that voted a rule of its own keeps it."""
+    n = seats_of(rule, department)
+    return n > 0 and n >= seats and rule["m"] == policy(department, n)["m"] and rule.get("threshold_of") != "cast"
 
 
 def ask_for_majority(department, seats, rule):
@@ -483,58 +614,202 @@ def ask_for_majority(department, seats, rule):
 def on_seats_change(args):
     now = args["policy"]
     for d in DEPARTMENTS:
-        if d["name"] == args["department"] and ours(now, d, args["before"]) and args["seats"] > now["n"]:
+        if d["name"] == args["department"] and ours(now, d, args["before"]) and args["seats"] > seats_of(now, d):
             ask_for_majority(d, args["seats"], now)
     return {}
 
 
-# --- courts.py ---
-# The courts.
+# --- launch.py ---
+# The launch: what the founder decided alone ends, and powers come from the codex's seats only.
 
-# Three levels, named as the federal courts of the United States, whose constitution sets the Supreme Court and leaves
-# the ones below it to Congress (Art. III, section 1). Appeals go from a court to its parent, which comes before it.
-COURTS = [
-    {"name": "Supreme Court", "level": "supreme", "jurisdiction": "Realm-wide", "scope": "capital"},
-    {"name": "Court of Appeals", "level": "appellate", "jurisdiction": "Realm-wide — Appeals", "scope": "capital",
-     "parent": "Supreme Court"},
-    {"name": "District Court", "level": "first_instance", "jurisdiction": "General", "scope": "quarter",
-     "parent": "Court of Appeals"},
-]
+# In setup the founder decides alone, gives any role and may try one codex after another. Where a codex hands over
+# (HANDS_OVER in its departments):
+# - nobody is an administrator any more, the founder included, and a seat gives what the codex says, or nothing if it is
+#   not the codex's. Whoever decides from then on can give powers by a vote;
+# - an invitation makes a member and gives no role, whatever its maker holds or the founder wrote in it before the launch.
+#   One gets an office from the body that appoints to it, as everyone has equal access to it (GG Art. 33.2, CE Art. 23.2).
+#
+# An invitation to a seat is not of these: the body that appoints to that seat decides on it.
+
+
+
+VOTING = ["proposal.create", "proposal.vote", "federal_vote.propose"]  # what a citizen needs to propose and to vote
+
+
+def launch():
+    """What happens once, in the first stage after the setup. Returns whether this is that stage."""
+    if realm.memory.get("older") or realm.memory.get("launched"):
+        return False
+    realm.effect("codex_remember", part="launched", memory=True)
+    for user in first_members() if HANDS_OVER else []:
+        only_a_member(user)
+    named = [d["name"] for d in DEPARTMENTS]
+    ours = {key_of(d, p): d["permissions"] for d in DEPARTMENTS for p in d["positions"]}
+    for department in realm.every("department_list", "departments"):
+        for seat in realm.call("department_get", department=department["id"])["positions"]:
+            if department["id"] in named and seat["id"] not in ours and seat["status"] == "frozen" and not seat["filled"]:
+                realm.effect("position_close", position=seat["id"])  # of a codex the founder tried before (see updates.py)
+            elif HANDS_OVER and seat["status"] != "closed":
+                gives_only(seat, ours.get(seat["id"]))
+    return True
+
+
+def first_members():
+    """The first 5,000: with more, the launch would pass the limit of one message. The founder is among them."""
+    place = 1
+    for _ in range(PAGES):
+        page = realm.call("user_list", count=PAGE, **{"from": place})
+        yield from page["users"]
+        place = page.get("next")
+        if not place:
+            break
+
+
+def gives_only(seat, permissions):
+    """Make ``seat`` give ``permissions``, those of the codex, or nothing where it is not the codex's."""
+    profile = seat["id"] if permissions else "member"
+    if permissions and set(realm.call("profile_get", profile=profile)["allowed_to"]) != set(permissions):
+        realm.effect("profile_edit", profile=profile, allowed_to=permissions)
+    if seat["profile"] != profile:
+        realm.effect("position_edit", position=seat["id"], profile=profile)
+
+
+def only_a_member(user):
+    """Take every role from ``user``, a row of the list of members, but that of a member."""
+    for profile in user.get("profiles", []):
+        if profile != "member":
+            realm.effect("role_revoke", user=user["id"], profile=profile)
+
+
+def arrives(user):
+    """Whether ``user``, who used an invitation, is new here: a member can use one too, which owes nothing again. After the
+    launch, a codex that hands over leaves neither any role, as it cannot tell one that came with it from another."""
+    def row(users):
+        return next((u for u in users if u["id"] == user), None)
+
+    newest = realm.call("user_list", count=PAGE, **{"from": max(1, last_member() - PAGE + 1)})["users"]
+    found = row(newest) or row(realm.every("user_list", "users", count=500)) or {"id": user}
+    if HANDS_OVER and realm.stage != "setup":
+        only_a_member(found)
+    return found.get("joined_at", realm.now) >= realm.now
+
+
+def let_members(*rights):
+    """What members may do besides what a realm lets them at first: read the verdicts, as a judgment is pronounced in public
+    (European Convention on Human Rights, Art. 6.1). Given once: a realm that takes it back later keeps its choice.
+
+    And vote, in a realm that launched on another codex and whose members lack one of ``rights``, as Dominion leaves them: in
+    this codex the whole realm decides. Only when the realm changes to this codex."""
+    has = realm.call("profile_get", profile="member")["allowed_to"]
+    gets = [] if remembered().get("verdicts") else ["resolution.query"]
+    if realm.stage != "setup" and not remembered().get("departments") and not set(rights) <= set(has):
+        gets += VOTING
+    if not set(gets) <= set(has):
+        realm.effect("profile_edit", profile="member", allowed_to=has + [p for p in gets if p not in has])
+
+
+# --- words.py ---
+# What Agora calls itself, and how it welcomes who joins.
+
+NAME = "Agora"
+BILLED = "Your account has been migrated into **Agora**."
+WELCOME = ("Your account has been migrated into **Agora**. **Nothing to pay for now.** Your member dashboard shows your "
+           "declaration and any *potential future* tax deadlines so you can prepare ahead of the beta transition.")
+
+
+# --- members.py ---
+# What happens when someone joins.
+
+@hook
+def on_user_register(args):
+    """A registration invoice once the realm bills; before that, a welcome that says nothing is due."""
+    user, due, stage = args["user"], fee("registration"), realm.stage
+    if not arrives(user):
+        return {"stage": stage}
+    if stage in BILLING and due > 0:
+        runs = bill([user], due, "registration")
+        realm.effect("codex_remember", part="billed", memory=runs)
+        realm.notify(user, "Welcome to " + NAME, BILLED + " Please settle your registration invoice (`%s`) in the "
+                     "*Invoices* section. The **AI Assistant** can help you at any time." % price(due),
+                     "welcome", DASHBOARD)
+        return {"invoice": runs[-1][0]}
+    realm.notify(user, "Welcome to " + NAME, WELCOME + " Questions? Ask the **AI Assistant**.", "welcome", DASHBOARD)
+    return {"stage": stage}
 
 
 # --- updates.py ---
-# What a new version of Agora changes in a realm that already runs an earlier one.
+# What a new version of the codex changes in a realm that already runs an earlier one.
 
 # The realm votes a new version as a whole, so what it changes takes effect, and what it does not change stays as it is.
 # What the realm voted for itself in the meantime also stays: a newer general law does not undo a particular decision
 # (lex posterior generalis non derogat priori speciali, in Spain, Germany and the other civil law countries).
 #
-# For that, Agora remembers what its last version set, and changes only what differs from it and still is as it was left.
-# A realm whose Agora is older than that memory gets the permissions it lacks, and a majority where nobody had set how many
+# For that, the codex remembers what its last version set, and changes only what differs from it and still is as it was left.
+# A realm whose codex is older than that memory gets the permissions it lacks, and a majority where nobody had set how many
 # must agree, which leaves one person to decide.
 
 
 
-# What version 1 created without saying how many must agree, and this version does not have.
-OLDER = ["Congress", "Civil Registry", "Defense", "Social Security", "Infrastructure"]
+
+def create_departments():
+    """A department's name is its key: the realm refuses a second one of the same name. ``init`` runs again on every
+    install, so those that exist only take what this version changes, and the courts come with Justice."""
+    existing = {d["id"]: d for d in realm.every("department_list", "departments")}
+    for d in DEPARTMENTS:
+        if realm.stage == "setup" and existing.get(d["name"], d).get("description") != d["description"]:
+            take_department(d)
+        elif d["name"] in existing:
+            update_department(d)
+        else:
+            realm.seed_department({**d, "policy": policy(d)})
+            if "parent" in d:
+                realm.effect("department_edit", department=d["name"], parent=d["parent"])
+    if "Justice" not in existing:
+        realm.seed_courts(COURTS, "Department:Justice")
+
+
+def take_department(d):
+    """In setup, make a department that the founder or another codex left under this name what this version says, as nobody
+    has voted for the other. Its seats that this version does not have give nothing and pay nothing, and the launch
+    closes those with nobody in them: until then the founder can go back to the codex that had them."""
+    name = d["name"]
+    realm.effect("department_edit", department=name, description=d["description"], parent=d.get("parent", ROOT))
+    realm.effect("department_set_policy", department=name, **policy(d))
+    there = {p["id"]: p for p in realm.call("department_get", department=name)["positions"] if p["status"] != "closed"}
+    for p in d["positions"]:
+        seat, now = {"headcount": p["headcount"], "salary": realm.units(p["salary"])}, there.pop(key_of(d, p), None)
+        if now is None:
+            realm.effect("profile_create", profile=key_of(d, p), allowed_to=d["permissions"])
+            realm.effect("position_create", department=name, position=key_of(d, p), title=p["title"],
+                         profile=key_of(d, p), **seat)
+        else:
+            realm.effect("profile_edit", profile=now["id"], allowed_to=d["permissions"])
+            seat["headcount"] = max(seat["headcount"], int(now["filled"]))
+            realm.effect("position_edit", position=now["id"], profile=now["id"], status="open", **seat)
+    for seat in there:
+        realm.effect("position_edit", position=seat, profile="member", salary=0, status="frozen")
 
 
 def definition(d):
     """What this version says of a department, as it is remembered."""
     return {"permissions": d["permissions"], "unanimous": d.get("unanimous", False),
+            **({} if d.get("decides", True) else {"decides": False}),
             "seats": {p["title"]: {"headcount": p["headcount"], "salary": realm.units(p["salary"])} for p in d["positions"]}}
 
 
 def update_department(d):
-    old, new = (realm.memory.get("departments") or {}).get(d["name"]), definition(d)
+    old, new = (remembered().get("departments") or {}).get(d["name"]), definition(d)
     found = realm.call("department_get", department=d["name"])
     there = {p["id"]: p for p in found["positions"]}
     before = after = sum(p["headcount"] for p in there.values() if p["status"] != "closed")
-    was = old or {"permissions": [], "seats": {}, "unanimous": new["unanimous"]}
+    was = old or {**new, "permissions": [], "seats": {}}
     given, taken = set(new["permissions"]) - set(was["permissions"]), set(was["permissions"]) - set(new["permissions"])
     for title in new["seats"]:  # a seat the realm made for itself keeps the permissions it chose
         profile = key(d["name"], title)
-        if there.get(profile, {}).get("profile") != profile:
+        gives = there.get(profile, {}).get("profile")
+        if old is None and gives == "member" and there[profile]["status"] != "closed":  # another codex took its powers
+            realm.effect("position_edit", position=profile, profile=profile)
+        elif gives != profile:
             continue
         has = set(realm.call("profile_get", profile=profile)["allowed_to"])
         if (has | given) - taken != has:
@@ -564,14 +839,6 @@ def update_department(d):
         ask_for_majority(d, after, rule)
 
 
-def update_older(name):
-    """No one decides alone in a department of version 1 either."""
-    found = realm.call("department_get", department=name)
-    seats = sum(p["headcount"] for p in found["positions"] if p["status"] != "closed")
-    if one_decides(found["department"]["policy"] or {}):
-        ask_for_majority({"name": name}, seats or 1, {})
-
-
 def voting_rules():
     """The rules of a vote of the whole realm (`governance` in the manifest), as the realm keeps them."""
     return {"voting_window": int(realm.setting("governance.voting_window_days", 7) * DAY),
@@ -581,40 +848,41 @@ def voting_rules():
 
 def set_voting_rules():
     """Set the rules that are as the last version left them, or, at first, that nobody has set. The founder's choice of
-    Agora sets them in setup. After the launch they take a vote of their own, beside the one on the new version: the rules
+    codex sets them in setup. After the launch they take a vote of their own, beside the one on the new version: the rules
     of a people's vote change by that vote."""
-    left = realm.memory.get("voting") or {"voting_window": 7 * DAY}  # a realm starts with a week and no other rule
+    left = remembered().get("voting") or {"voting_window": 7 * DAY}  # a realm starts with a week and no other rule
     change = {k: v for k, v in voting_rules().items() if realm.voting.get(k) == left.get(k) != v}
     if change and realm.stage == "setup":
         realm.effect("governance_update", **change)
     elif change:
         realm.effect("proposal_create", title="How the votes of the whole realm are counted",
-                     description="What this version of Agora proposes for a vote of the whole realm. Until the realm "
+                     description="What this version of the codex proposes for a vote of the whole realm. Until the realm "
                                  "accepts it, the rules it has now stay.",
                      action={"op": "governance_update", "args": change})
 
 
-def remember_version():
-    realm.remember({**realm.memory, "departments": {d["name"]: definition(d) for d in DEPARTMENTS},
-                    "voting": voting_rules()})
+def remember_version(**more):
+    realm.remember({**remembered(), **more, "launched": realm.stage != "setup", "departments": {d["name"]: definition(d) for d in DEPARTMENTS},
+                    "voting": voting_rules(), "verdicts": True})
 
 
 # --- setup.py ---
 # What the realm gets when the codex is installed: its departments and courts.
+
+OLDER = ["Congress", "Civil Registry", "Defense", "Social Security", "Infrastructure"]  # of version 1, and not of this one
+
 
 @hook
 def init(args):
     """Enforce the codex's registration policy, then set the voting rules, create the departments and
     courts that do not exist yet and bring the others up to this version. A realm that has launched puts what the whole
     realm decides to a vote now, and one that already bills starts to pay its salaries and to follow up its unpaid taxes."""
-    wanted = {"open_registration": realm.setting("onboarding.registration.open_registration", False)}
-    if not realm.info.get("name"):
-        wanted["name"] = NAME
-    if any(realm.info.get(k) != v for k, v in wanted.items()):
-        realm.configure(**wanted)
+    name_and_registration(NAME)
     set_voting_rules()
     create_departments()
+    update_older()
     remember_version()
+    let_members("proposal.vote")
     if realm.stage != "setup":
         vote_together()
     if realm.stage in BILLING:
@@ -623,20 +891,36 @@ def init(args):
     return {"codex": "agora"}
 
 
-def create_departments():
-    """A department's name is its key: the realm refuses a second one of the same name. ``init`` runs again on every
-    install, so those that exist only take what this version changes, and the courts come with Justice."""
-    existing = {d["id"] for d in realm.every("department_list", "departments")}
-    for d in DEPARTMENTS:
-        if d["name"] in existing:
-            update_department(d)
-        else:
-            realm.seed_department({**d, "policy": policy(d)})
-            if "parent" in d:
-                realm.effect("department_edit", department=d["name"], parent=d["parent"])
-    if not realm.memory.get("departments"):
-        for name in OLDER:
-            if name in existing:
-                update_older(name)
-    if "Justice" not in existing:
-        realm.seed_courts(COURTS, "Department:Justice")
+def update_older():
+    """No one decides alone in these either: version 1 did not say how many must agree. Once, as a realm that goes back to
+    one person votes for it."""
+    if remembered().get("departments"):
+        return
+    for d in realm.every("department_list", "departments"):
+        if d["id"] in OLDER:
+            found = realm.call("department_get", department=d["id"])
+            seats = sum(p["headcount"] for p in found["positions"] if p["status"] != "closed")
+            if one_decides(found["department"]["policy"] or {}):
+                ask_for_majority({"name": d["id"]}, seats or 1, {})
+
+
+# --- codex.py ---
+# Agora: a parliamentary democracy, for an existing public administration moving its IT to Realms 1-to-1.
+#
+# Parliament appoints the Government and the judges and can remove them, and the Government runs the realm's services with
+# Economy under it. ``init`` creates these departments, so that a founder creates none by hand.
+# Citizens are imported or join with a registration code and are members at once (no ZK passport).
+# Nothing is billed during the migration (alpha); money starts flowing at beta.
+#
+# Agora does what most parliamentary democracies do today. Where a rule follows a country, a comment names the provision:
+# GG is Germany's constitution and CE is Spain's, both as read in December 2026.
+
+@hook
+def on_stage_change(args):
+    launch()
+    return enter(args.get("stage"))
+
+
+@hook
+def on_invoice_paid(args):
+    return settle(args)

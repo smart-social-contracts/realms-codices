@@ -1,32 +1,157 @@
 {
   "id": "dominion",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "name": "Dominion",
-  "description": "A direct democracy with taxation. Citizens propose and vote on decisions collectively.",
+  "description": "A dictatorship: one body, the Government, decides everything by a vote among its own members. Citizens do not vote.",
   "repository": "https://github.com/smart-social-contracts/realms-codices/tree/main/codices/dominion",
   "kind": "codex",
   "codex_api_version": 2,
   "hooks": [
     "init",
-    "on_user_register"
+    "on_user_register",
+    "on_stage_change",
+    "bill_beta",
+    "pay_salaries",
+    "collect_taxes",
+    "on_invoice_paid",
+    "check_appointment",
+    "on_seats_change",
+    "watch_the_government"
   ],
   "capabilities": [
+    "user_list",
+    "department_list",
     "realm_configure",
+    "department_create",
+    "department_edit",
+    "department_set_policy",
+    "fund_create",
+    "profile_create",
+    "position_create",
+    "court_create",
     "invoice_create",
-    "notification_send"
+    "notification_send",
+    "payroll_run",
+    "codex_task_schedule",
+    "invoice_due_list",
+    "invoice_refresh",
+    "invoice_surcharge",
+    "user_set_status",
+    "member_standing",
+    "governance_update",
+    "proposal_create",
+    "department_get",
+    "profile_get",
+    "profile_edit",
+    "position_edit",
+    "position_close",
+    "codex_remember",
+    "role_revoke",
+    "proposal_list",
+    "appoint"
   ],
   "show_in_sidebar": false,
-  "currency": {
-    "symbol": "DOM",
-    "name": "Dominion Token",
-    "decimals": 8
+  "dependencies": [
+    "access_manager",
+    "department_docs",
+    "justice_litigation",
+    "land_registry",
+    "managed_services",
+    "member_manager",
+    "metrics",
+    "notifications",
+    "package_manager",
+    "procurement",
+    "role_manager",
+    "system_info",
+    "task_monitor",
+    "zone_selector"
+  ],
+  "onboarding": {
+    "registration": {
+      "open_registration": false
+    }
   },
+  "parameters": [
+    {
+      "path": "governance.voting_window_days",
+      "label": "Voting window (days)",
+      "description": "How long a decision of the whole realm stays open for the Government to vote on. It always takes this long. At least a day, so that every minister sees it.",
+      "type": "number",
+      "default": 1,
+      "min": 1
+    },
+    {
+      "path": "fees.registration",
+      "label": "Registration fee",
+      "type": "number",
+      "default": 1.0,
+      "min": 0,
+      "decided_by": "Government",
+      "advanced": true
+    },
+    {
+      "path": "fees.monthly_membership",
+      "label": "Monthly membership fee",
+      "type": "number",
+      "default": 1.0,
+      "min": 0,
+      "decided_by": "Government",
+      "advanced": true
+    },
+    {
+      "path": "membership.invoice_validity_days",
+      "label": "Days to pay",
+      "description": "Days from an invoice of a tax or fee to its due date.",
+      "type": "integer",
+      "default": 30,
+      "min": 15,
+      "max": 365,
+      "decided_by": "Government",
+      "advanced": true
+    },
+    {
+      "path": "taxes.surcharge_percent",
+      "label": "Surcharge on late payment (%)",
+      "description": "Added once to a tax or fee that is not paid by its due date. 0 adds none.",
+      "type": "number",
+      "default": 5,
+      "min": 0,
+      "max": 20,
+      "decided_by": "Government",
+      "advanced": true
+    },
+    {
+      "path": "taxes.suspend_after_days",
+      "label": "Days late before suspension",
+      "description": "Days after the due date until a member who has not paid a fee or surcharge that this codex billed loses the vote and their offices' powers, until they pay. 0 suspends nobody.",
+      "type": "integer",
+      "default": 30,
+      "min": 0,
+      "max": 3650,
+      "decided_by": "Government",
+      "advanced": true
+    },
+    {
+      "path": "taxes.withhold_percent",
+      "label": "Share of a salary that pays debts (%)",
+      "description": "The most of a monthly salary that pays the employee's own overdue debts. 0 withholds nothing.",
+      "type": "number",
+      "default": 30,
+      "min": 0,
+      "max": 30,
+      "decided_by": "Government",
+      "advanced": true
+    }
+  ],
   "fees": {
-    "registration": 1.0
+    "registration": 1.0,
+    "monthly_membership": 1.0,
+    "every_month": true
   },
   "governance": {
-    "voting_window_days": 7,
-    "quorum_percent": 20,
+    "voting_window_days": 1,
+    "quorum_percent": 0,
     "approval_threshold": 0.5
   },
   "membership": {
@@ -40,9 +165,14 @@
           "m": 2,
           "n": 2,
           "threshold_of": "cast",
-          "quorum": 20000000
+          "quorum": 0
         }
       }
     ]
+  },
+  "taxes": {
+    "surcharge_percent": 5,
+    "suspend_after_days": 30,
+    "withhold_percent": 30
   }
 }

@@ -1,5 +1,7 @@
-"""Agora as the own layer of a realm (legislation/agora), run by the realm's own code: tests/e2e runs it on the wasm."""
+"""Agora as the own layer of a realm (legislation/agora), run by the realm's own code: tests/e2e runs it on the wasm. What
+members owe is followed up in the codex of one file (codices/agora) too, on the same code."""
 
+import json
 import pathlib
 
 import fake_chain
@@ -8,9 +10,9 @@ import pytest
 import world
 from api import codex, federation, member_realms, orgs, setup
 from api.proposals import realm_rule
-from core import localtime
+from core import localtime, op
 from ggg import (Calendar, CodexMemory, Court, Department, Fund, Invoice, InstallJob, Member, Membership, MembershipVote,
-                 Position, Proposal, Realm, Token, User, UserProfile)
+                 Position, Proposal, Realm, TaxDeclaration, TaxPolicy, Token, User, UserProfile)
 from kit import call, denied, later, ok, rows
 from test_treasury import balance_reply, ledger_ok, payouts
 from test_installs import active_id, change_list, run_job
@@ -58,6 +60,7 @@ def realm():
     Realm["1"].name = "Spain"
     assert install(AGORA)["ok"] and rows(InstallJob)[-1].status == "done", rows(InstallJob)[-1].error
     assert Department["Administration"].policy["n"] == 1  # the founder still decides
+    ok("department_set_policy", "ctl", department="Administration", m=2, n=2)  # the launch asks the founder to decide it
     ok("setup_launch", "ctl")
     Calendar["1"].voting_window = 0
     assert Realm["1"].status == "alpha" and failures() == {}
@@ -185,8 +188,14 @@ def test_a_member_who_goes_while_the_fee_is_billed_costs_nobody_theirs(realm):
 
 def owe(user, days, status="overdue", reason="membership", **facts):
     """``user`` owes an invoice since ``days`` days."""
-    return Invoice(id=f"INV-{user}-{days}", payer="User:" + user, amount=100 * UNIT, symbol="REALM", status=status, reason=reason,
+    return Invoice(id=f"INV-{len(rows(Invoice)) + 1}", payer="User:" + user, amount=100 * UNIT, symbol="REALM", status=status, reason=reason,
                    due_at=fake_chain.now() - days * DAY, facts=facts)
+
+
+def billing():
+    """The realm bills since an hour ago: what counts for a suspension comes after that."""
+    stage("beta")
+    tick()
 
 
 def surcharges():
@@ -194,7 +203,7 @@ def surcharges():
 
 
 def test_a_late_payment_takes_one_surcharge_then_the_vote_until_it_is_paid(seated):
-    stage("beta")
+    billing()
     i = owe("erin", 1)
     tick()
     assert [b.amount for b in surcharges()] == [5 * UNIT] and Member["erin"].status == "active"
@@ -215,17 +224,19 @@ def test_a_late_payment_takes_one_surcharge_then_the_vote_until_it_is_paid(seate
 
 
 def test_a_surcharge_left_unpaid_suspends_too_and_a_courts_fine_does_not(realm):
-    stage("beta")
-    owe("erin", 40, reason="surcharge:INV-1")
+    billing()
+    fee = owe("erin", 1).id
     owe("frank", 40, reason="Penalty:PEN-1")
     tick()
-    tick()
+    Invoice[fee].status = "paid"
+    Invoice[surcharges()[0].id].due_at -= 70 * DAY
+    ticks(3)
     assert (Member["erin"].status, Member["frank"].status) == ("suspended", "active")
 
 
 def test_who_has_paid_on_the_ledger_is_not_suspended(realm):
     """The realm learns of a payment when it asks."""
-    stage("beta")
+    billing()
     i = owe("erin", 40, surcharge="INV-0")
     balance_reply(100 * UNIT + 10)
     tick()
@@ -233,23 +244,24 @@ def test_who_has_paid_on_the_ledger_is_not_suspended(realm):
     assert Invoice[i.id].status == "paid" and Member["erin"].status == "active"
 
 
-def test_nobody_is_suspended_while_the_ledger_does_not_answer(realm):
-    stage("beta")
-    owe("erin", 40, surcharge="INV-0")
+def test_nobody_is_suspended_while_the_ledger_does_not_answer(agora):
+    for name in ("erin", "dana"):
+        bills(name)[0].status = "overdue"
+        bills(name)[0].due_at -= 90 * DAY
     fake_chain.state["replies"][("realm-ledger", "icrc1_balance_of")] = Exception("the ledger is stopped")
     for _ in range(3):
         later(3600)
         fire_schedules()
-    assert "did not answer" in str(failures()) and Member["erin"].status == "active"
+    assert "did not answer" in str(ok("codex_status", "ctl")) and suspended() == set()
+    bills("dana")[0].status = "paid"  # what the ledger did not say in time
     balance_reply(0)
-    tick()
-    tick()
-    assert Member["erin"].status == "suspended"
+    ticks(3)
+    assert suspended() == {"erin"}
 
 
 @pytest.mark.parametrize("op, who", [("invoice_refresh", "ctl"), ("invoice_check", "erin")])
 def test_the_rights_come_back_at_once_when_someone_has_the_payment_looked_for(realm, op, who):
-    stage("beta")
+    billing()
     i = owe("erin", 40, surcharge="INV-0")
     owe("erin", -30, status="pending")  # not late yet
     tick()
@@ -263,7 +275,7 @@ def test_the_rights_come_back_at_once_when_someone_has_the_payment_looked_for(re
 def test_old_debts_that_nobody_pays_do_not_hide_the_new_ones(realm):
     chapter = edited("debts", "batch = 10 ", "batch = 2 ")["spain/debts"].replace(b"pages = 10 ", b"pages = 2 ")
     assert installs({"spain/debts": chapter}, MEMBERS) == ""
-    stage("beta")
+    billing()
     Member["frank"].status, Member["frank"].status_reason = "suspended", "debt"
     for n in range(30):
         owe("frank", 90 + n, surcharge="INV-0")
@@ -271,6 +283,136 @@ def test_old_debts_that_nobody_pays_do_not_hide_the_new_ones(realm):
     for _ in range(20):
         tick()
     assert [b.reason for b in surcharges()] == ["surcharge:" + fee.id] and Member["erin"].status == "suspended"
+
+
+@pytest.fixture(params=["layered", "plain"])
+def agora(request):
+    """A realm of the one or the other that has billed its members. Frank is a tax officer."""
+    if request.param == "layered":
+        request.getfixturevalue("realm")
+        stage("beta")
+    else:
+        setup.start()
+        for name in MEMBERS:
+            world.person(name)
+        Token["REALM"] or Token(id="REALM", ledger="realm-ledger", indexer="realm-indexer", decimals=8, fee=10)
+        Realm["1"].require_marketplace_approval = False
+        plain = FOLDER.parents[1] / "codices" / "agora"
+        ok("codex_install", "ctl", manifest=json.loads((plain / "manifest.json").read_text()),
+           source=(plain / "backend" / "hooks.py").read_text())
+        stage("beta")
+        op.run(codex.hook("on_stage_change", {"stage": "beta"}))
+        balance_reply(0)
+    ticks(2)
+    assert all(len(bills(name, "membership")) == 1 for name in MEMBERS)
+    seat("economy.tax_officer", "frank")
+    return request.param
+
+
+def ticks(count):
+    for _ in range(count):
+        tick()
+
+
+def suspended():
+    return {m.id for m in rows(Member) if m.status == "suspended"}
+
+
+def line(amount):
+    return {"concept": "service", "amount": amount}
+
+
+def test_an_invoice_that_the_codex_did_not_bill_suspends_nobody(agora):
+    """The chapters keep the reasons of their own bills to themselves."""
+    bill = {"payer": "erin", "amount": UNIT, "items": [line(UNIT)], "due_at": fake_chain.now() + 30 * DAY}
+    for reason in ("membership", "registration", "TaxDeclaration:TD-1", "surcharge:INV-1"):
+        assert call("invoice_create", "frank", reason=reason, **bill)["ok"] == (agora == "plain")
+    ok("invoice_create", "frank", reason="service", **bill)
+    for i in bills("erin")[1:]:
+        i.due_at -= 90 * DAY
+    ticks(8)
+    assert suspended() == set() and len(bills("erin")) > 1
+
+
+def test_an_assessed_tax_suspends_nobody_and_a_declared_one_does_where_it_can_be_told(agora):
+    taxes = [{"code": code, "kind": "tax", "subject": subject, "facts": {}, **charge} for code, subject, charge in (
+        ("income", "User", {"amount": UNIT}), ("revenue", "Declaration", {"rate": UNIT // 10}),
+        ("mixed", "Declaration", {"rate": UNIT // 10}))]
+    TaxPolicy(id="TP-1", status="superseded", adopted_at=1, taxes=[{**taxes[2], "subject": "User"}])
+    TaxPolicy(id="TP-2", status="adopted", adopted_at=2, document={"symbol": "REALM"}, taxes=taxes)
+    assert ok("tax_assess", "frank", period="2026", tax="income")["count"] >= len(MEMBERS)
+    ok("tax_declare", "elena", base="revenue", period="2026", amount=50 * UNIT)
+    ok("tax_declare", "dana", base="mixed", period="2026", amount=50 * UNIT)  # once assessed: which it was cannot be told
+    for i in rows(TaxDeclaration):
+        Invoice[i.invoice].due_at -= 90 * DAY
+    ticks(8)
+    assert suspended() == ({"elena"} if agora == "layered" else set())
+
+
+def test_the_codexs_bill_counts_for_no_more_than_the_codex_billed(agora):
+    """A line may lower it. One that raises it is refused, or it does not count any more where the realm cannot refuse."""
+    larger, lower, late = (bills(name)[0].id for name in ("dana", "carla", "erin"))
+    ok("invoice_item_add", "frank", invoice=lower, item=line(-UNIT // 2))
+    assert call("invoice_item_add", "frank", invoice=larger, item=line(UNIT))["ok"] == (agora == "plain")
+    Invoice[late].status = "overdue"
+    extra = ok("invoice_surcharge", "frank", invoice=late, amount=UNIT, due_at=fake_chain.now() + 30 * DAY)["surcharge"]
+    Invoice[late].status = "paid"
+    for i in (larger, lower, extra):
+        Invoice[i].due_at -= 90 * DAY
+    ticks(6)
+    assert suspended() == {"carla"} | ({"dana"} if agora == "layered" else set())
+
+
+def test_the_codexs_own_bill_suspends_until_it_and_its_surcharge_are_paid(agora):
+    fee = bills("erin")[0].id
+    Invoice[fee].due_at -= 31 * DAY
+    ticks(3)
+    (extra,) = surcharges()
+    assert extra.payer == "User:erin" and suspended() == set()  # late, and warned
+    Invoice[fee].due_at -= 30 * DAY
+    ticks(3)
+    assert suspended() == {"erin"}
+    Invoice[fee].status = "paid"
+    Invoice[extra.id].due_at -= 61 * DAY
+    ticks(3)
+    assert suspended() == {"erin"}
+    balance_reply(extra.amount + 10)
+    ok("invoice_check", "erin", invoice=extra.id)
+    assert suspended() == set() and failures() == {}
+
+
+def test_many_assessed_taxes_do_not_delay_what_counts(realm):
+    billing()
+    for _ in range(90):
+        owe("frank", 90, reason="TaxDeclaration:TD-0", surcharge="INV-0")
+    owe("erin", 90, surcharge="INV-0")
+    ticks(2)
+    assert suspended() == {"erin"}
+
+
+def test_what_was_owed_before_this_version_suspends_nobody(realm):
+    """The realm cannot tell who billed it. Nor what is billed while the chapter does not run, unlike what came before."""
+    stage("beta")
+    owe("erin", 90)
+    owe("frank", 90)
+    Member["frank"].status, Member["frank"].status_reason = "suspended", "debt"
+    kept = CodexMemory[codex.memory_key()]
+    kept.memory = {**kept.memory, "debts": {"asked": ["INV-1"], "late": 2}}  # as that version left it
+    ticks(4)
+    assert suspended() == set() and len(surcharges()) == 2
+    for name in ("dana", "carla"):
+        owe(name, 20)
+        tick()
+        later(11 * DAY)
+        owe("bob", 90)
+        ticks(4)
+    assert suspended() == {"dana", "carla"}
+    for _ in range(20):
+        later(DAY)
+        owe("bob", 90)
+        tick()
+    ticks(4)
+    assert suspended() == set() and len(CodexMemory[codex.memory_key()].memory["debts"]["gaps"]) == 20  # the oldest gaps became one
 
 
 # ---- salaries
@@ -336,10 +478,11 @@ def test_only_the_whole_realm_lets_one_person_decide_for_a_department(seated, de
     assert Department[department].policy["n"] == rule["n"] and failures() == {}
 
 
-def test_a_department_named_by_its_number_is_the_same_department(seated):
+def test_a_department_named_by_its_number_is_no_way_around_its_rules(seated):
     number = Department["Justice"]._id
     assert Department[number].id == "Justice"
-    assert parliament("department_set_policy", department=number, m=1, n=1).status == "failed" and majority("Justice") == (3, 3)
+    assert "unknown Department" in denied("department_set_policy", "alice", department=number, m=1, n=1)
+    assert majority("Justice") == (3, 3)
 
 
 def test_only_the_whole_realm_puts_one_person_above_a_department(seated):

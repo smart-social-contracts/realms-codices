@@ -6,21 +6,14 @@ The realm follows the standard lifecycle (`alpha → beta → production → …
 
 ## The code
 
-A realm takes one file, `backend/hooks.py`. It is built from `src/`: edit those files, then run
-`python scripts/build_codex.py agora` in the repository's folder.
+A realm takes one file, `backend/hooks.py`. It is built from `src/` and from [`codices/common`](../common), which holds what
+the codices share: edit those files, then run `python scripts/build_codex.py agora` in the repository's folder.
 
 ```text
 src/
 ├── codex.py          where to start: the hooks
 ├── setup.py          init: creates the departments and courts
-├── members.py        on_user_register: the welcome, and the invoice once the realm bills
-├── billing.py        on_stage_change and bill_beta: what starts at beta
-├── payroll.py        pay_salaries: the salaries, in batches, what is owed of earlier months first
-├── debts.py          who does not pay: surcharge, suspension, and their end
-├── updates.py        what a new version changes in a realm that runs an earlier one
-├── seats.py          how many seats decide, also when their number changes
-├── courts.py         the three courts
-├── settings.py       names the files share
+├── words.py          the name and the welcome
 └── departments/      parliament.py, government.py, economy.py, justice.py: seats and powers of each
 ```
 
@@ -30,13 +23,13 @@ Comments name the countries a rule follows, with the provision.
 
 | Hook | What it does |
 |------|--------------|
-| `init` | Enforces invite-only registration, names the realm if unnamed, sets the quorum, threshold and days of a vote of the whole realm, creates the departments, their seats and the courts that do not exist yet, and changes in the others what this version changes. What the realm voted for itself stays |
-| `on_user_register` | Alpha: a welcome notice, nothing to pay. Beta/production: registration invoice + notice |
+| `init` | Enforces invite-only registration, names the realm if unnamed, sets the quorum, threshold and days of a vote of the whole realm, creates the departments, their seats and the courts that do not exist yet, and changes in the others what this version changes. What the realm voted for itself stays. In setup, where nobody has voted yet, a department that another codex left under the same name becomes Agora's |
+| `on_user_register` | Alpha: a welcome notice, nothing to pay. Beta/production: registration invoice + notice. Nothing for a member who uses another invitation |
 | `on_stage_change` | Entering beta: the start of the three functions below |
 | `bill_beta` | Every hour from beta on, 100 members at a time until each who was one at beta had their turn: a membership invoice, except for administrators |
 | `pay_salaries` | Every hour from beta on: each department pays up to 50 of the salaries it owes of each month, the oldest month first and at most a year back, as far as its fund goes. Up to 30 % of a salary pays the employee's own overdue taxes and fees, never a court's fine |
-| `collect_taxes` | Every hour from beta on: asks the ledger about the invoices past their date, adds a surcharge of 5 % to a late tax or fee, and suspends the member 30 days later, once the ledger has said again that it is unpaid. An unpaid surcharge suspends too |
-| `on_invoice_paid` | Ends that suspension with the payment of the last tax, fee or surcharge past its date |
+| `collect_taxes` | Every hour from beta on: asks the ledger about the invoices past their date, adds a surcharge of 5 % to a late tax or fee, and suspends the member 30 days later, once the ledger has said again that it is unpaid. An unpaid surcharge suspends too. Only the fees and surcharges that the codex billed itself lead to a suspension; a tax does not |
+| `on_invoice_paid` | Ends that suspension with the payment of the last fee or surcharge past its date |
 | `check_appointment` | Refuses a new office to a member suspended for a debt |
 | `on_seats_change` | A department with more seats needs more votes, unless it voted a rule of its own |
 
@@ -93,7 +86,7 @@ Who may do what follows what most parliamentary democracies do today.
 - **Economy** collects taxes, values land for them, drafts budgets and makes the payments from its fund. Once a budget is
   adopted, the realm refuses a payment above its line.
 - **Justice** takes in disputes and rules on them. To rule, a judge also needs a seat in a court (`judge_appoint`), which
-  the whole realm votes on. One judge can freeze a parcel in dispute.
+  the whole realm votes on. One judge can freeze a parcel in dispute. Every member in good standing can read the verdicts.
 - **The whole realm** decides the rest, by a vote of all members under the realm's voting rules: payments from the
   General fund, codex and extension installs, the configuration, roles and profiles, suspending or banning a member, and
   who sits in Parliament while it
@@ -182,6 +175,10 @@ majorities that differ from the version before, except those the realm has chang
 vote of their own, which the codex opens when the version is installed. Nobody loses an
 office by it: a seat with more people in it than the new version gives it keeps its places, and one that is dropped but
 taken stays open. That is decided when the version is installed: later, a vote takes them away.
+
+From 2.0.1 on, the codex remembers the invoices it makes, and suspends for no other. Those of an earlier version still
+take the surcharge and a part of a salary, but suspend nobody: whoever it had suspended for them gets their rights back in
+the hours after the upgrade.
 
 ## Usage
 

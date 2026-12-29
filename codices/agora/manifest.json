@@ -1,6 +1,6 @@
 {
   "id": "agora",
-  "version": "2.0.0",
+  "version": "2.0.2",
   "name": "Agora",
   "description": "A parliamentary democracy for an existing public administration moving its entire IT to Realms GOS (a 1-to-1 migration): Parliament, a Government with Economy under it, and Justice. The population already exists, so onboarding is by registration code or bulk/programmatic import — no ZK passport.",
   "repository": "https://github.com/smart-social-contracts/realms-codices/tree/main/codices/agora",
@@ -148,7 +148,7 @@
     {
       "path": "taxes.suspend_after_days",
       "label": "Days late before suspension",
-      "description": "Days after the due date until a member who has not paid loses the vote and new offices, until they pay. 0 suspends nobody.",
+      "description": "Days after the due date until a member who has not paid a fee or surcharge that this codex billed loses the vote and their offices' powers, until they pay. 0 suspends nobody.",
       "type": "integer",
       "default": 30,
       "min": 0,

@@ -34,6 +34,7 @@ class Spain:
         realm.ok("setup_step", "founder", step="tokens", accounting_currency="TEST", accounting_currency_decimals=8,
                  token_canister_id=self.ledger.id)
         self.installs(AGORA, lambda args: realm.ok("codex_install", "founder", **args))
+        realm.ok("department_set_policy", "founder", department="Administration", m=2, n=2)  # the launch asks for it
         realm.ok("setup_launch", "founder")
         realm.ok("invite_create", "ctl", max_uses=20, code="CENSUS")
         for name in CITIZENS[1:]:

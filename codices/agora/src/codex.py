@@ -9,9 +9,23 @@ Agora does what most parliamentary democracies do today. Where a rule follows a 
 GG is Germany's constitution and CE is Spain's, both as read in December 2026.
 """
 
-from .billing import bill_beta, on_stage_change
-from .debts import check_appointment, collect_taxes, on_invoice_paid
+from ggg_sdk import hook
+
+from .billing import bill_beta, enter
+from .debts import check_appointment, collect_taxes, settle
+from .launch import launch
 from .members import on_user_register
 from .payroll import pay_salaries
 from .seats import on_seats_change
 from .setup import init
+
+
+@hook
+def on_stage_change(args):
+    launch()
+    return enter(args.get("stage"))
+
+
+@hook
+def on_invoice_paid(args):
+    return settle(args)
