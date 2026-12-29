@@ -12,7 +12,7 @@ import pytest
 from conftest import FEE, ROOT, UNIT, package
 
 DAY = 86400
-CROWD = [f"citizen {i}" for i in range(230)]  # the codex bills 100 at once
+CROWD = [f"citizen {i}" for i in range(192)]  # 201 with the others: the codex bills 100 at once
 MEMBERS = ["ana", "ben", "sara", "rosa", "raul", "rita", "paula", "julia"]
 # Who decides ("" is the whole realm), and the seats the founder fills in setup. The judge first: a department with
 # enough members decides on the seats under it from then on.
@@ -25,14 +25,13 @@ CODICES = {
 }
 
 
-def last_release(codex):
-    """The package of ``codex`` in the last release of this repository."""
+def old_release(codex):
+    """The package of ``codex`` in v0.1.0, the release before Dominion and Syntropia became what they are."""
     def git(*args):
         return subprocess.run(["git", "-C", ROOT, *args], check=True, capture_output=True, text=True).stdout
 
-    tag = git("tag", "--list", "v*", "--sort=-v:refname").split()[0]
-    return {"manifest": json.loads(git("show", f"{tag}:codices/{codex}/manifest.json")),
-            "source": git("show", f"{tag}:codices/{codex}/backend/hooks.py")}
+    return {"manifest": json.loads(git("show", f"v0.1.0:codices/{codex}/manifest.json")),
+            "source": git("show", f"v0.1.0:codices/{codex}/backend/hooks.py")}
 
 
 def join(realm):
@@ -107,6 +106,8 @@ def test_it_launches_with_everybody_in_their_seat(realm):
               for p in realm.read("department_get", department=d["id"])["positions"]]
     assert sum(map(int, seated)) == len(CODICES[realm.codex][1])
     assert not realm.call("realm_join", "stranger")["ok"]  # without an invitation
+    courts = {c["level"]: c for c in realm.read("court_list")["courts"]}
+    assert [courts[level]["parent"] for level in ("first_instance", "appellate")] == [courts["appellate"]["id"], courts["supreme"]["id"]]
 
 
 def test_a_judge_takes_a_case_from_the_dispute_to_the_fine(realm):
@@ -179,9 +180,9 @@ def test_who_does_not_pay_loses_their_rights_until_they_do(realm):
 
 
 @pytest.mark.parametrize("codex", CODICES)
-def test_a_realm_of_the_last_release_votes_for_this_one(codex, new_realm):
+def test_a_realm_of_the_old_release_votes_for_this_one(codex, new_realm):
     """It keeps its departments, and its citizens their vote, in Dominion too."""
-    realm = new_realm(last_release(codex), join)
+    realm = new_realm(old_release(codex), join)
     realm.canister.wait(60)
     departments = lambda: {d["id"] for d in realm.read("department_list")["departments"]}  # noqa: E731
     before = departments()

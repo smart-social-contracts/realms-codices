@@ -238,7 +238,8 @@ def test_agora_suspends_only_who_still_owes_after_the_ledger_was_asked(monkeypat
     """The realm learns of a payment when it asks: who has paid without telling it is not suspended."""
     taxes = Taxes(monkeypatch, erin="active")
     carls, erins = taxes.bill(31), taxes.bill(31, "erin")
-    assert taxes.collect() == [("invoice_refresh", carls), ("invoice_refresh", erins)]
+    for taxes.answers in (False, False, True):  # nobody is suspended while it does not answer
+        assert taxes.collect() == [("invoice_refresh", carls), ("invoice_refresh", erins)]
     taxes.rows[1]["status"] = "paid"  # what the ledger answered
     assert taxes.collect() == [("user_set_status", "carl")]
     taxes.standing["carl"] = "suspended"

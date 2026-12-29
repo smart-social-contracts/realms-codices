@@ -27,7 +27,7 @@ def package(name, **manifest):
 def found(name, **manifest):
     """A realm in setup whose founder, its administrator, has installed the codex ``name``."""
     setup.start()
-    Realm["1"].require_marketplace_approval = False
+    Realm["1"].require_marketplace_approval, Realm["1"].open_registration = False, True  # which the codex closes
     Realm["1"].accounting_currency = "REALM"
     Token["REALM"] or Token(id="REALM", ledger="realm-ledger", indexer="realm-indexer", decimals=8, fee=10)
     ok("setup_step", "ctl", step="install", network="ic", founder=FOUNDER)

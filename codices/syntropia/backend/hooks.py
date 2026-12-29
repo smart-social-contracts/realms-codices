@@ -653,7 +653,7 @@ def let_members(*rights):
     this codex the whole realm decides. Only when the realm changes to this codex."""
     has = realm.call("profile_get", profile="member")["allowed_to"]
     gets = [] if remembered().get("verdicts") else ["resolution.query"]
-    if not remembered().get("departments") and not set(rights) <= set(has):
+    if realm.stage != "setup" and not remembered().get("departments") and not set(rights) <= set(has):
         gets += VOTING
     if not set(gets) <= set(has):
         realm.effect("profile_edit", profile="member", allowed_to=has + [p for p in gets if p not in has])

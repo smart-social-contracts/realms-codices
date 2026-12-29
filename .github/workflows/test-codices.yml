@@ -144,7 +144,8 @@ jobs:
       - name: Use the realm in the browser
         env:
           FILMS: films
-          GH_TOKEN: ${{ github.token }}  # reads the release: GitHub limits who asks without one
+          GH_TOKEN: ${{ github.token }}  # both read public releases: GitHub limits who asks without a token
+          ICP_CLI_GITHUB_TOKEN: ${{ github.token }}
         run: pytest tests/e2e/test_browser.py -q -k ${{ matrix.codex }}
 
       - name: Keep the film
@@ -156,6 +157,9 @@ jobs:
 
   works:
     needs: [test, e2e, browser]
+    if: always()  # a job that is skipped would pass as a required check
     runs-on: ubuntu-latest
     steps:
-      - run: echo "Agora, Dominion and Syntropia work on Realms GOS $REALMS_GOS. The films are below." >> "$GITHUB_STEP_SUMMARY"
+      - run: |
+          [ "${{ join(needs.*.result) }}" = "success,success,success" ]
+          echo "Agora, Dominion and Syntropia work on Realms GOS $REALMS_GOS. The films are below." >> "$GITHUB_STEP_SUMMARY"

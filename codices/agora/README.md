@@ -86,7 +86,7 @@ Who may do what follows what most parliamentary democracies do today.
 - **Economy** collects taxes, values land for them, drafts budgets and makes the payments from its fund. Once a budget is
   adopted, the realm refuses a payment above its line.
 - **Justice** takes in disputes and rules on them. To rule, a judge also needs a seat in a court (`judge_appoint`), which
-  the whole realm votes on. One judge can freeze a parcel in dispute. Every member can read the verdicts.
+  the whole realm votes on. One judge can freeze a parcel in dispute. Every member in good standing can read the verdicts.
 - **The whole realm** decides the rest, by a vote of all members under the realm's voting rules: payments from the
   General fund, codex and extension installs, the configuration, roles and profiles, suspending or banning a member, and
   who sits in Parliament while it

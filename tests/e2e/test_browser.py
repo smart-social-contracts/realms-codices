@@ -172,6 +172,7 @@ class Site(Realm):
         page.get_by_role("button", name="Close").click()
         page.get_by_role("button", name="↻ Refresh").first.click()
         expect(page.get_by_role("cell", name="Paid", exact=True).first).to_be_visible()
+        expect(page.get_by_role("button", name="💳 Pay")).to_have_count(0)
         self.say("The realm has found it on the ledger: paid.", 3)
 
 

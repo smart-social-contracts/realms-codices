@@ -120,18 +120,14 @@ def test_beta_bills_every_citizen_and_pays_every_officer(agora):
     assert paid(agora) == SALARIES
 
 
-def test_the_books_agree_with_the_ledger(agora):
+def test_nobody_is_paid_twice_in_a_month_and_the_books_agree_with_the_ledger(agora):
+    agora.hours(4)
     spent = dict.fromkeys(FUNDS.values(), 0)
     for department, _, salary in OFFICERS.values():
         spent[FUNDS[department]] += salary * UNIT + FEE
     funds = agora.funds()
     assert {f: funds[f] for f in spent} == {f: SHARE - out for f, out in spent.items()}
     assert sum(funds.values()) == agora.ledger.balance(agora.id)
-
-
-def test_nobody_is_paid_twice_in_a_month(agora):
-    agora.hours(4)
-    assert paid(agora) == SALARIES
 
 
 def test_the_next_month_a_salary_pays_the_debts_first(agora):

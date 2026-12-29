@@ -26,7 +26,7 @@ src/
 - **Helpers work on single cases, and decide nothing for the city.** The city elects them, pays them and removes them:
   - 3 **registrars** (Registry) check who somebody is, invite them and keep the register;
   - 3 **judges** (Justice) rule on disputes between citizens. Each needs a seat in Justice (`appoint`) and then one in a
-    court (`judge_appoint`), both by a vote of the city. Every citizen can read the verdicts.
+    court (`judge_appoint`), both by a vote of the city. Every citizen who is not suspended can read the verdicts.
 - **The codex does what is routine:** it bills the fees and the taxes the city voted, pays the helpers and follows up late
   payments. No officer assesses a tax.
 

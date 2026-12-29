@@ -25,7 +25,7 @@ if os.environ.get("POCKET_IC_BIN"):
     sys.path[:0] = [str(REALMS_GOS / "tests" / "deployed"), str(REALMS_GOS / "scripts")]
     sys.path.append(str(REALMS_GOS / "tests"))  # its fixtures, last: no name of theirs hides another
 else:
-    collect_ignore_glob = ["test_[!be]*.py"] if FILMS else ["test_*.py"]
+    collect_ignore_glob = ["test_[!b]*.py"] if FILMS else ["test_*.py"]
 
 
 UNIT = 10**8  # one token: the currency has 8 decimals
