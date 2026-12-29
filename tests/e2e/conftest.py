@@ -19,7 +19,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 BACKEND = pathlib.Path(os.environ.get("REALM_BACKEND", ROOT.parent / "src" / "realm_backend")).resolve()
 REALMS_GOS = BACKEND.parents[1]
 
-FILMS = os.environ.get("FILMS")  # the folder for the films of test_browser.py; without it that file is skipped
+FILMS = os.path.abspath(os.environ["FILMS"]) if os.environ.get("FILMS") else ""  # the folder for the films of test_browser.py; without it that file is skipped
 if os.environ.get("POCKET_IC_BIN"):
     collect_ignore_glob = [] if FILMS else ["test_browser.py"]
     sys.path[:0] = [str(REALMS_GOS / "tests" / "deployed"), str(REALMS_GOS / "scripts")]

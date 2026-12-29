@@ -13,7 +13,7 @@ import time
 from decimal import Decimal
 
 import pytest
-from conftest import ROOT, Realm
+from conftest import FILMS, ROOT, Realm
 from test_every_codex import CODICES, MEMBERS, govern, settle
 
 expect = pytest.importorskip("playwright.sync_api").expect
@@ -79,7 +79,7 @@ class Site(Realm):
         packages = local.codex_packages(str(ROOT / "codices" / codex), os.environ["REALMS_GOS"])
         local.publish_command([str(p) for p in packages if p.name not in local.require_state()["published"]])
         local.setup_command(codex, None, LEDGER, before_launch=self.in_setup)
-        self.show(record_video_dir=os.environ["FILMS"], record_video_size=SIZE)
+        self.show(record_video_dir=FILMS, record_video_size=SIZE)
 
     def in_setup(self):
         from realms.cli.commands import local
@@ -181,7 +181,7 @@ def site(request):
     from realms.cli.commands import local
 
     expect.set_options(timeout=60_000)
-    os.environ["REALMS_LOCAL_HOME"] = os.path.join(os.environ["FILMS"], "network-" + request.param)  # never one's own realm
+    os.environ["REALMS_LOCAL_HOME"] = os.path.join(FILMS, "network-" + request.param)  # never one's own realm
     with sync_playwright() as playwright:  # the page around is served by nobody, so Chromium takes it for a stranger's
         browser = playwright.chromium.launch(args=["--disable-features=LocalNetworkAccessChecks"])
         try:
@@ -189,7 +189,7 @@ def site(request):
             film = out.page
             yield out
             film.context.close()
-            film.video.save_as(os.path.join(os.environ["FILMS"], f"{request.param}.webm"))
+            film.video.save_as(os.path.join(FILMS, f"{request.param}.webm"))
             film.video.delete()
         finally:
             local.stop_command(quiet=True)
