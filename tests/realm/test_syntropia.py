@@ -38,6 +38,14 @@ def test_the_city_has_helpers_and_no_government(city):
     assert "needs" in denied("role_assign", FOUNDER, user="eva", profile="admin")
 
 
+def test_nobody_waits_for_a_deposit_that_the_city_cannot_bill():
+    """A realm that has named no currency yet, as in setup."""
+    found("syntropia")
+    Realm["1"].accounting_currency = ""
+    join("ana")
+    assert invoices("ana") == [] and standing("ana") == ("active", "")
+
+
 def test_the_founder_hides_no_power_in_a_seat_before_the_launch():
     found("syntropia")
     ok("profile_edit", FOUNDER, profile="registry.registrar", allowed_to=["all"])

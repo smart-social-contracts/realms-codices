@@ -47,6 +47,15 @@ def upgrade(codex, version, *changes):
     assert Realm["1"].status == "beta" and ok("codex_status", "ctl")["codex"]["version"] == version
 
 
+def test_members_read_the_verdicts_until_the_realm_decides_otherwise(realm):
+    may = UserProfile["member"].allowed_to
+    assert "resolution.query" in may
+    left = [p for p in may if p != "resolution.query"]
+    assert decide("profile_edit", profile="member", allowed_to=left) == "executed"
+    upgrade(realm, "3.0.0")
+    assert UserProfile["member"].allowed_to == left
+
+
 def test_a_new_version_changes_what_it_says_and_keeps_what_the_realm_voted(realm):
     assert majority("Justice") == (4, 4)  # one more than its seats: it decides nothing
     more = JUDGES.replace("JUDGE", 'JUDGE + ["land.assess"]').replace('"headcount": 3', '"headcount": 4').replace(

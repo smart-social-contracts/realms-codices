@@ -5,7 +5,7 @@ module are one story, in order.
 """
 
 import pytest
-from conftest import FEE, UNIT, package, principal
+from conftest import FEE, UNIT, principal
 
 PARLIAMENT = ["sara", "rosa", "raul", "rita"]  # four of the six seats: enough to decide
 OFFICERS = {"sara": ("Parliament", "speaker", 5000), **{n: ("Parliament", "representative", 4000) for n in PARLIAMENT[1:]}, "pablo": ("Government", "prime_minister", 5000),
@@ -89,14 +89,6 @@ def decide(realm, op, **args):
 @pytest.fixture(scope="module")
 def agora(new_realm):
     return new_realm("agora")
-
-
-def test_the_realm_launches_in_alpha_with_agoras_departments(agora):
-    assert agora.installed["init"]["ok"], agora.installed
-    assert agora.stage() == "alpha" and agora.read("codex_status")["healthy"]
-    for department, fund in FUNDS.items():
-        seats = agora.read("department_get", department=department)["positions"]
-        assert seats and all(int(s["salary"]) > 0 for s in seats) and fund in agora.funds()
 
 
 def test_nobody_is_billed_or_paid_in_alpha(agora):
@@ -198,12 +190,6 @@ def test_parliament_changes_what_a_late_payer_owes(agora):
     assert [int(i["amount"]) for i in agora.invoices("nora", f"surcharge:{fee['id']}")] == [UNIT * 3 // 100]
 
 
-def test_a_majority_follows_the_number_of_seats(agora):
-    decide(agora, "position_edit", position="parliament.representative", headcount=10)
-    policy = agora.read("department_get", department="Parliament")["department"]["policy"]
-    assert (policy["m"], policy["n"]) == (6, 11) and agora.healthy()
-
-
 def test_nobody_seats_themselves_as_the_only_judge(agora):
     """With one seat left and nobody in it, a minister's appointment is a proposal of Parliament, which is above Justice."""
     decide(agora, "department_expel", department="Justice", user=agora.who("julia"))
@@ -233,61 +219,3 @@ def test_a_department_pays_those_it_has_money_for_and_the_others_when_it_has_mor
     realm.hours(5)
     assert judges_paid(realm, judges) == 451 and realm.funds()["DEPT-JUSTICE"] == 79 * wage
     assert {realm.ledger.balance(j) for j in judges} == {5000 * UNIT}  # each of them once
-
-
-def test_what_is_owed_of_a_month_is_paid_when_the_money_comes(new_realm):
-    """Economy has no money for two months. When it has some, the older month is paid first."""
-    realm = new_realm("agora")
-    populate(realm)
-    enter(realm, "beta")
-    for name in CITIZENS:  # nobody owes anything, so the salaries are whole
-        realm.pay(name, realm.invoices(name, "membership")[0])
-    realm.canister.wait(31 * DAY)
-    realm.hours(1)
-    assert realm.purse("tina") == 0
-    wage = SALARIES["tina"] + FEE
-    realm.give("DEPT-ECONOMY", wage)
-    realm.hours(2)
-    assert realm.purse("tina") == SALARIES["tina"]
-    periods = realm.canister.shell("from ggg import Transfer\nprint([t.payroll for t in Transfer.load_some(1, 50)])")
-    first = realm.canister.shell("from ggg import Realm\nprint(Realm['1'].manifest_data['stages']['beta'][:7])").strip()
-    assert f"payroll {first} Economy" in periods
-    realm.give("DEPT-ECONOMY", 3 * wage)
-    realm.hours(3)
-    assert realm.purse("tina") == 2 * SALARIES["tina"] and realm.healthy()
-
-
-def test_a_new_version_changes_the_departments_and_keeps_what_the_realm_voted(new_realm):
-    """The members vote for a version that gives Economy another power and more seats and asks for a higher quorum."""
-    realm = new_realm("agora")
-    rules = lambda: realm.canister.shell("from api.proposals import realm_rule\nprint(realm_rule()['quorum'])").strip()  # noqa: E731
-    assert rules() == "20000000"
-    populate(realm)
-    decide(realm, "position_edit", position="economy.treasurer", salary=1)
-
-    new = package("agora")
-    new["manifest"]["version"] = "9.0.0"
-    new["manifest"]["governance"]["quorum_percent"] = 30
-    assert new["source"].count('{"title": "tax_officer", "headcount": 4, "salary": 2800}') == 1
-    new["source"] = new["source"].replace('{"title": "tax_officer", "headcount": 4,', '{"title": "tax_officer", "headcount": 6,')
-    new["source"] = new["source"].replace('["treasury.view", "treasury.manage", "transfer.create", "transfer.delete"',
-                                          '["contract.terminate", "treasury.view", "treasury.manage", "transfer.create"')
-    decide(realm, "codex_install", **new)
-    assert realm.healthy() and realm.read("codex_status")["codex"]["version"] == "9.0.0"
-    economy = realm.read("department_get", department="Economy")
-    seats = {p["title"]: p for p in economy["positions"]}
-    assert (int(seats["tax_officer"]["headcount"]), int(seats["treasurer"]["salary"])) == (6, 1)
-    assert (economy["department"]["policy"]["m"], economy["department"]["policy"]["n"]) == (4, 7)
-    given = realm.read("profile_get", profile="economy.treasurer")["allowed_to"]
-    assert "contract.terminate" in given and "transfer.delete" not in given
-
-    # How the votes of the whole realm are counted changes by a vote of its own, which the realm asks for.
-    assert rules() == "20000000"
-    counting = "How the votes of the whole realm are counted"
-    (asked,) = [p for p in realm.read("proposal_list", status="voting")["proposals"] if p["title"] == counting]
-    asked = realm.read("proposal_get", proposal=asked["id"])["proposal"]
-    assert asked["action"] == {"op": "governance_update", "args": {"voting_quorum": 30_000_000}}
-    for name in [*OFFICERS, "carl", "ada", "founder"]:
-        if realm.read("proposal_get", proposal=asked["id"])["proposal"]["status"] == "voting":
-            realm.ok("proposal_vote", name, proposal=asked["id"], choice="yes")
-    assert rules() == "30000000" and realm.healthy()

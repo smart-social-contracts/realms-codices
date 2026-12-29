@@ -646,13 +646,17 @@ def arrives(user):
 
 
 def let_members(*rights):
-    """In a realm that launched on another codex, and whose members lack one of ``rights``, as Dominion leaves them: in this
-    codex the whole realm decides, so they vote again. Only once, when the realm changes to this codex."""
-    if remembered().get("departments"):
-        return
+    """What members may do besides what a realm lets them at first: read the verdicts, as a judgment is pronounced in public
+    (European Convention on Human Rights, Art. 6.1). Given once: a realm that takes it back later keeps its choice.
+
+    And vote, in a realm that launched on another codex and whose members lack one of ``rights``, as Dominion leaves them: in
+    this codex the whole realm decides. Only when the realm changes to this codex."""
     has = realm.call("profile_get", profile="member")["allowed_to"]
-    if not set(rights) <= set(has):
-        realm.effect("profile_edit", profile="member", allowed_to=has + [p for p in VOTING if p not in has])
+    gets = [] if remembered().get("verdicts") else ["resolution.query"]
+    if not remembered().get("departments") and not set(rights) <= set(has):
+        gets += VOTING
+    if not set(gets) <= set(has):
+        realm.effect("profile_edit", profile="member", allowed_to=has + [p for p in gets if p not in has])
 
 
 # --- newcomers.py ---
@@ -676,7 +680,7 @@ def on_user_register(args):
     user, deposit = args["user"], fee("deposit")
     if not arrives(user):  # a citizen who used another invitation
         return {}
-    if deposit <= 0:
+    if deposit <= 0 or not realm.currency:  # a city that has named no currency yet, as in setup: nobody waits for a bill
         realm.notify(user, "Welcome to " + NAME, "You are a citizen of **%s**: any citizen can propose, and all decide. The "
                      "**AI Assistant** can guide you." % NAME, "welcome", DASHBOARD)
         return {}
@@ -895,7 +899,7 @@ def set_voting_rules():
 
 def remember_version(**more):
     realm.remember({**remembered(), **more, "launched": realm.stage != "setup", "departments": {d["name"]: definition(d) for d in DEPARTMENTS},
-                    "voting": voting_rules()})
+                    "voting": voting_rules(), "verdicts": True})
 
 
 # --- setup.py ---
@@ -913,9 +917,9 @@ def init(args):
         set_voting_rules()
         create_departments()
     remember_version(older=keeps)
+    let_members("proposal.create", "proposal.vote")
     if launched:
         vote_together()
-        let_members("proposal.create", "proposal.vote")
         start_counting()
         if not keeps:  # there, Economy bills the taxes
             start_taxes()

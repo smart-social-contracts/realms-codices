@@ -127,4 +127,4 @@ def set_voting_rules():
 
 def remember_version(**more):
     realm.remember({**remembered(), **more, "launched": realm.stage != "setup", "departments": {d["name"]: definition(d) for d in DEPARTMENTS},
-                    "voting": voting_rules()})
+                    "voting": voting_rules(), "verdicts": True})

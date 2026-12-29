@@ -22,7 +22,7 @@ def on_user_register(args):
     user, deposit = args["user"], fee("deposit")
     if not arrives(user):  # a citizen who used another invitation
         return {}
-    if deposit <= 0:
+    if deposit <= 0 or not realm.currency:  # a city that has named no currency yet, as in setup: nobody waits for a bill
         realm.notify(user, "Welcome to " + NAME, "You are a citizen of **%s**: any citizen can propose, and all decide. The "
                      "**AI Assistant** can guide you." % NAME, "welcome", DASHBOARD)
         return {}

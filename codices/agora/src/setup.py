@@ -23,9 +23,9 @@ def init(args):
     create_departments()
     update_older()
     remember_version()
+    let_members("proposal.vote")
     if realm.stage != "setup":
         vote_together()
-        let_members("proposal.vote")
     if realm.stage in BILLING:
         start_payroll()
         start_collecting()

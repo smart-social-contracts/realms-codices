@@ -37,7 +37,7 @@ Administration       the root department, which every realm starts with: here, a
   more. Alone, the head seats the first ministers with a vote of the whole realm, a day each time; once three sit, their
   majority decides at once.
 - **The judges** are named, paid and removed by the Government. Each needs a seat in Justice (`appoint`) and then one in a
-  court (`judge_appoint`, a vote of the whole realm).
+  court (`judge_appoint`, a vote of the whole realm). Every citizen can read the verdicts.
 - **Joining** takes an invitation, which any minister gives. From the launch on it makes a citizen and gives no role,
   whoever made it; a citizen who uses another one loses any role a vote gave them. An invitation to a seat takes a vote,
   except those the founder made in setup, which stay valid until revoked.

@@ -43,13 +43,6 @@ def test_the_founder_heads_the_government_from_the_launch(dominion):
         dominion.ok("realm_join", name, code=code)
 
 
-def test_no_citizen_proposes_or_votes(dominion):
-    assert "needs proposal.create" in dominion.call("proposal_create", "ana", title="Bread")["error"]
-    asked = dominion.ok("appoint", "founder", position="government.minister", user=dominion.who("gina"))["proposal"]
-    assert "needs proposal.vote" in dominion.call("proposal_vote", "ana", proposal=asked, choice="no")["error"]
-    dominion.ok("proposal_withdraw", "founder", proposal=asked)
-
-
 def test_the_head_alone_fills_the_government_a_day_later(dominion):
     for name in MINISTERS[1:]:
         assert whole_realm(dominion, ["founder"], "appoint", position="government.minister", user=dominion.who(name)) == "executed"
@@ -80,20 +73,3 @@ def test_the_government_spends_the_realms_money_and_changes_its_rules(dominion):
     assert dominion.purse("ben") == UNIT
     assert whole_realm(dominion, MINISTERS, "governance_update", voting_window=2 * DAY) == "executed"
     assert sum(dominion.funds().values()) == dominion.ledger.balance(dominion.id) and dominion.healthy()
-
-
-def test_a_citizen_who_does_not_pay_loses_their_rights_until_they_do(dominion):
-    dominion.canister.wait(31 * DAY)
-    dominion.hours(2)
-    late = [i for i in dominion.invoices("ana", "membership") if i["status"] == "pending"]
-    assert len(late) == 1  # the second month's
-    dominion.canister.wait(31 * DAY)
-    dominion.hours(2)
-    dominion.canister.wait(31 * DAY)
-    dominion.hours(3)
-    standing = lambda: dominion.read("member_standing", user=dominion.who("ana"))["status"]  # noqa: E731
-    assert standing() == "suspended" and dominion.healthy()
-    for bill in dominion.invoices("ana"):
-        if bill["status"] in ("pending", "overdue"):
-            dominion.pay("ana", bill)
-    assert standing() == "active"

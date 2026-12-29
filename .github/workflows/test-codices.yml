@@ -1,16 +1,21 @@
 name: Test Codices
 
+# Whether the three codices work on a release of Realms GOS: the one below, or another given by hand
+# (gh workflow run test-codices.yml -f realms_gos=v0.9.0-rc1). Green means yes: the jobs say what was tried.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      realms_gos:
+        description: 'Release of Realms GOS to test the codices on, such as v0.8.3 (empty: the one they are for)'
+        type: string
   workflow_call:
 
 env:
-  # The realms-gos commit the codices run on, and whose `realms` CLI checks the legislation. It is pinned because realms-gos
-  # moves: to bump it, open a pull request here that changes this line to the commit with what the codices need.
-  REALMS_GOS_COMMIT: 168309df84b7b2c48b91380502ae09757560cc23  # v0.8.3
+  # The release the codices are for. To move to another, open a pull request here that changes this line.
+  REALMS_GOS: ${{ inputs.realms_gos || 'v0.8.3' }}
 
 permissions:
   contents: read
@@ -30,10 +35,10 @@ jobs:
         with:
           python-version: "3.10"
 
-      - name: Fetch the realm's code, at the pinned commit
+      - name: Fetch the release of Realms GOS
         run: |
           git init -q ../realms-gos
-          git -C ../realms-gos fetch -q --depth 1 https://github.com/smart-social-contracts/realms-gos.git "$REALMS_GOS_COMMIT"
+          git -C ../realms-gos fetch -q --depth 1 https://github.com/smart-social-contracts/realms-gos.git "refs/tags/$REALMS_GOS"
           git -C ../realms-gos checkout -q FETCH_HEAD
 
       - name: Install what the realm's own tests need, and the realms CLI
@@ -60,34 +65,37 @@ jobs:
         # The rules live in `realms legislation check`; this repository has no checker of its own.
         run: realms legislation check legislation
 
-  # The codices on the real realm wasm and a real ledger, on PocketIC (tests/e2e), and the layered Agora.
+  # The codices on the release's own wasm and a real ledger, on PocketIC, a local replica whose clock the tests move.
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        file: [test_agora_beta.py, test_dominion.py, test_syntropia.py, test_layered_agora.py]
+        tests: [test_every_codex.py -k agora, test_every_codex.py -k dominion, test_every_codex.py -k syntropia,
+                test_agora_beta.py, test_dominion.py, test_syntropia.py, test_layered_agora.py]
     env:
       # The PocketIC server realms-gos tests its wasm on, and its sha256: bump them with its .github/workflows/ci-pr.yml.
       POCKET_IC_URL: https://download.dfinity.systems/ic/719ff387aab462ce5759c4c20c30de959fe9538c/binaries/x86_64-linux/pocket-ic.gz
       POCKET_IC_SHA256: a67b88175828b8250753ba2978480f02ff2d5ad791bec99c3abf61c74e145883
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the last release of the codices, which a realm changes from
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.10"
 
-      - name: Fetch the realm, at the pinned commit
+      - name: Fetch the release of Realms GOS
         run: |
           git init -q ../realms-gos
-          git -C ../realms-gos fetch -q --depth 1 https://github.com/smart-social-contracts/realms-gos.git "$REALMS_GOS_COMMIT"
+          git -C ../realms-gos fetch -q --depth 1 https://github.com/smart-social-contracts/realms-gos.git "refs/tags/$REALMS_GOS"
           git -C ../realms-gos checkout -q FETCH_HEAD
 
       - name: Install the realm's toolchain
-        run: pip install -r ../realms-gos/requirements.txt pytest pocket-ic==3.1.2 cryptography cbor2
+        run: pip install -r ../realms-gos/requirements.txt pytest pocket-ic==3.1.2 cryptography cbor2 ../realms-gos/cli
 
       - name: Install PocketIC
         run: |
@@ -98,4 +106,56 @@ jobs:
           echo "POCKET_IC_BIN=$RUNNER_TEMP/pocket-ic" >> "$GITHUB_ENV"
 
       - name: Run the end-to-end test
-        run: REALM_BACKEND=../realms-gos/src/realm_backend pytest tests/e2e/${{ matrix.file }} -q
+        run: REALM_BACKEND=../realms-gos/src/realm_backend pytest tests/e2e/${{ matrix.tests }} -q
+
+  # The same, by the pages in a browser, on a local network with the release's pages and extensions. Each job keeps a film.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        codex: [agora, dominion, syntropia]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Fetch the release of Realms GOS
+        run: |
+          git init -q ../realms-gos
+          git -C ../realms-gos fetch -q --depth 1 https://github.com/smart-social-contracts/realms-gos.git "refs/tags/$REALMS_GOS"
+          git -C ../realms-gos checkout -q FETCH_HEAD
+
+      - name: Install the realms CLI and the browser
+        run: |
+          pip install ../realms-gos/cli pytest playwright==1.66.1 ic-py==1.0.1 "cbor2<6"
+          playwright install --with-deps chromium
+
+      - name: Keep the release's files and the built pages of its extensions
+        uses: actions/cache@v4
+        with:
+          path: ~/.realms/cache
+          key: realms-${{ env.REALMS_GOS }}
+
+      - name: Use the realm in the browser
+        env:
+          FILMS: films
+          GH_TOKEN: ${{ github.token }}  # reads the release: GitHub limits who asks without one
+        run: pytest tests/e2e/test_browser.py -q -k ${{ matrix.codex }}
+
+      - name: Keep the film
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: film-${{ matrix.codex }}-on-realms-gos-${{ env.REALMS_GOS }}
+          path: films/*.webm
+
+  works:
+    needs: [test, e2e, browser]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Agora, Dominion and Syntropia work on Realms GOS $REALMS_GOS. The films are below." >> "$GITHUB_STEP_SUMMARY"

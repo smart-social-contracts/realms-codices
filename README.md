@@ -45,21 +45,27 @@ REALM_BACKEND=<realms-gos>/src/realm_backend pytest tests
 Runs every codex's hooks with the realm's SDK against canned reads. `REALM_BACKEND` defaults to the
 realms-gos checkout this repository is a submodule of.
 
-## End-to-end testing
+## Do the codices work on a release of Realms GOS?
 
-`tests/e2e` runs a codex on the real realm wasm with a real token ledger, on PocketIC: a local Internet Computer, with
-nothing deployed. Each codex goes from the launch to beta, by a vote of whoever decides there, and the tests check on the
-ledger that the citizens are billed and the officers paid. They need a realms-gos checkout, which they build the wasm
-from, and the PocketIC server that [test-codices.yml](.github/workflows/test-codices.yml) names; without `POCKET_IC_BIN`
-they do not run.
+[test-codices.yml](.github/workflows/test-codices.yml) answers it for every change, for the release that `REALMS_GOS` names
+there, and for any other by hand: `gh workflow run test-codices.yml -f realms_gos=v0.9.0-rc1`. It runs Agora, Dominion and
+Syntropia one by one, twice:
+
+1. **By script** (`tests/e2e`), on the release's own wasm and a real token ledger, on PocketIC: a local Internet Computer whose
+   clock the tests move. [test_every_codex.py](tests/e2e/test_every_codex.py) has what every codex must do: a court case up to
+   the fine, a licence, 230 citizens billed once a month up to production, late payers, an upgrade of the realm, and the step
+   from the codex's last release. The other files have what only one codex does.
+2. **In a browser** ([test_browser.py](tests/e2e/test_browser.py)), on a local network with the release's pages and
+   extensions: somebody joins, proposes, votes, is refused a vote, pays, goes to court, and opens every page of their menu.
+   Each run keeps a film of each codex: *Artifacts*, at the end of the run's page.
+
+Not tried: signing in with Internet Identity (the tests sign in as gos.earth does, with keys of their own), and the setup
+wizard, which Realms GOS tests.
 
 ```bash
-pip install -r <realms-gos>/requirements.txt pytest pocket-ic==3.1.2 cryptography cbor2  # Python 3.10
-POCKET_IC_BIN=<pocket-ic> REALM_BACKEND=<realms-gos>/src/realm_backend pytest tests/e2e
+pip install -r <realms-gos>/requirements.txt <realms-gos>/cli pytest pocket-ic==3.1.2 cryptography "cbor2<6" ic-py==1.0.1 \
+  playwright && playwright install chromium                                                    # Python 3.10
+export REALMS_GOS=v0.8.3 REALM_BACKEND=<realms-gos>/src/realm_backend
+POCKET_IC_BIN=<pocket-ic> pytest tests/e2e/test_every_codex.py -k dominion                     # by script
+FILMS=films pytest tests/e2e/test_browser.py -k dominion                                       # in a browser
 ```
-
-The journeys a codex must pass (join as admin or member, public visitor,
-voting, vault, extension mount sweep, lifecycle phases) and the PASS/FAIL
-report format are written down in [docs/e2e-journeys.md](docs/e2e-journeys.md).
-The others are still to be built, as deterministic geister scenarios running the real realm
-wasm and the codex on PocketIC.

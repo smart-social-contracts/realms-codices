@@ -25,9 +25,9 @@ def init(args):
         set_voting_rules()
         create_departments()
     remember_version(older=keeps)
+    let_members("proposal.create", "proposal.vote")
     if launched:
         vote_together()
-        let_members("proposal.create", "proposal.vote")
         start_counting()
         if not keeps:  # there, Economy bills the taxes
             start_taxes()

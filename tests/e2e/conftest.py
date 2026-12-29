@@ -2,8 +2,10 @@
 
 The tools that drive the wasm are realms-gos's own (tests/deployed/pic.py, scripts/token_ledger.py), read from the
 checkout REALM_BACKEND points into. POCKET_IC_BIN names the PocketIC server; without it these tests are skipped.
+REALMS_GOS names the release of Realms GOS whose wasm runs, such as v0.8.3; without it the checkout's is built.
 """
 
+import gzip
 import hashlib
 import json
 import os
@@ -17,11 +19,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 BACKEND = pathlib.Path(os.environ.get("REALM_BACKEND", ROOT.parent / "src" / "realm_backend")).resolve()
 REALMS_GOS = BACKEND.parents[1]
 
+FILMS = os.environ.get("FILMS")  # the folder for the films of test_browser.py; without it that file is skipped
 if os.environ.get("POCKET_IC_BIN"):
+    collect_ignore_glob = [] if FILMS else ["test_browser.py"]
     sys.path[:0] = [str(REALMS_GOS / "tests" / "deployed"), str(REALMS_GOS / "scripts")]
     sys.path.append(str(REALMS_GOS / "tests"))  # its fixtures, last: no name of theirs hides another
 else:
-    collect_ignore_glob = ["test_*.py"]
+    collect_ignore_glob = ["test_[!be]*.py"] if FILMS else ["test_*.py"]
 
 
 UNIT = 10**8  # one token: the currency has 8 decimals
@@ -82,7 +86,8 @@ class Ledger:
 class Realm:
     """A realm with ``codex``, launched as its founder does it, whose currency is on a ledger of its own."""
 
-    def __init__(self, codex, realm_wasm, ledger_wasm):
+    def __init__(self, codex, realm_wasm, ledger_wasm, in_setup=lambda realm: None):
+        """``codex`` is one of this checkout's, or the package of another; the founder does ``in_setup`` before the launch."""
         from pic import CONTROLLER, Canister
 
         self.people = {"ctl": CONTROLLER}
@@ -93,7 +98,8 @@ class Realm:
         self.ok("setup_step", "founder", step="trust_policy", require_marketplace_approval=False)
         self.ok("setup_step", "founder", step="tokens", accounting_currency="TEST", accounting_currency_decimals=8,
                 token_canister_id=self.ledger.id)
-        self.installed = self.ok("codex_install", "founder", **package(codex))
+        self.installed = self.ok("codex_install", "founder", **(package(codex) if isinstance(codex, str) else codex))
+        in_setup(self)
         self.ok("setup_launch", "founder")
 
     def who(self, name):
@@ -163,9 +169,15 @@ class Realm:
 
 @pytest.fixture(scope="session")
 def realm_wasm(tmp_path_factory):
+    path = tmp_path_factory.mktemp("realm") / "realm_backend.wasm"
+    if release := os.environ.get("REALMS_GOS"):
+        from realms.cli.commands.local import fetch_release  # it checks the release's checksums
+
+        path.write_bytes(gzip.decompress(fetch_release(release)["realm_backend"].read_bytes()))
+        return path
     from pack_realm_backend import pack
 
-    return shutil.copy(pack(), tmp_path_factory.mktemp("realm") / "realm_backend.wasm")
+    return shutil.copy(pack(), path)
 
 
 @pytest.fixture(scope="session")
@@ -179,4 +191,4 @@ def ledger_wasm():
 
 @pytest.fixture(scope="session")
 def new_realm(realm_wasm, ledger_wasm):
-    return lambda codex: Realm(codex, realm_wasm, ledger_wasm)
+    return lambda codex, *in_setup: Realm(codex, realm_wasm, ledger_wasm, *in_setup)

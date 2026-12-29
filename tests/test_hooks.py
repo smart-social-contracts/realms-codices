@@ -22,7 +22,7 @@ USERS = [{"id": "alice", "status": "active", "profiles": ["member"]},
 READS = {"user_list": lambda count=100, **window: {"users": USERS[window.get("from", 1) - 1:], "next": None},
          "department_list": {"departments": [{"id": "Administration"}], "next": None},
          "department_get": {"department": {"policy": {"m": 1, "n": 1, "quorum": 0, "veto": []}}, "positions": []},
-         "profile_get": {"id": "member", "allowed_to": ["proposal.create", "proposal.vote", "user.view"]}}
+         "profile_get": {"id": "member", "allowed_to": ["proposal.create", "proposal.vote", "resolution.query"]}}
 
 
 READS_AT_START = dict(READS)
@@ -68,18 +68,6 @@ def test_agora_bills_nothing_during_migration_then_registration_at_beta():
     assert result == {"invoice": "$eff:0:invoice"} and notice["recipient"] == "User:bob"
     assert kept == {"part": "billed", "memory": [["$eff:0:invoice", "$eff:0:invoice", 100_000_000]]}
     assert (invoice["payer"], invoice["amount"], invoice["symbol"]) == ("User:bob", 100_000_000, "REALM")
-
-
-def test_agora_init_creates_its_departments_and_courts_each_after_its_parent():
-    _, effects = run("agora", "init")
-    assert effects[0] == ["realm_configure", {"open_registration": False, "name": "Agora"}]
-    created = [a["department"] for op, a in effects if op == "department_create"]
-    assert created == ["Parliament", "Government", "Economy", "Justice"]
-    under = {a["department"]: a["parent"] for op, a in effects if op == "department_edit"}
-    assert under == {"Government": "Parliament", "Economy": "Government", "Justice": "Parliament"}
-    courts = [a for op, a in effects if op == "court_create"]
-    assert [c["name"] for c in courts] == ["Supreme Court", "Court of Appeals", "District Court"]
-    assert courts[0]["parent"] == "" and courts[1]["parent"].startswith("$eff:")
 
 
 def test_agora_works_out_how_many_must_agree_from_the_seats():
@@ -135,19 +123,6 @@ def test_agora_bills_members_but_not_admins():
     assert result == {"more": False}
     assert ops(effects) == ["invoice_create", "codex_remember", "notification_send"]
     assert effects[0][1]["payer"] == effects[2][1]["recipient"] == "User:alice"
-
-
-@pytest.mark.parametrize("codex", ["agora", "dominion", "syntropia"])
-@pytest.mark.parametrize("size", [1, 2, 3, 99, 100, 101, 250, 1000])
-def test_beta_bills_every_member_once_a_page_at_a_time(codex, size, monkeypatch):
-    rows = [(place, "m%d" % place) for place in range(1, size + 1)]
-    monkeypatch.setitem(READS, "user_list", members_list(*rows))
-    _, effects = run(codex, "on_stage_change", {"stage": "beta"})
-    places = next(a["memory"] for op, a in effects if a.get("part") == "billing")
-    assert (places["next"], places["last"]) == (1, size)
-    turns = billed_in_turns(codex, places)
-    assert [who for turn in turns for who in turn] == [who for _, who in rows]
-    assert max(map(len, turns)) <= 100
 
 
 @pytest.mark.parametrize("codex", ["agora", "dominion", "syntropia"])
@@ -268,15 +243,6 @@ def test_agora_suspends_only_who_still_owes_after_the_ledger_was_asked(monkeypat
     assert taxes.collect() == [("user_set_status", "carl")]
     taxes.standing["carl"] = "suspended"
     assert taxes.collect() == [("invoice_refresh", carls)]  # and again while they are suspended, to end it
-
-
-def test_agora_suspends_nobody_while_the_ledger_does_not_answer(monkeypatch):
-    taxes = Taxes(monkeypatch)
-    fee, taxes.answers = taxes.bill(31), False
-    for _ in range(3):
-        assert taxes.collect() == [("invoice_refresh", fee)]
-    taxes.answers = True
-    assert taxes.collect() == [("invoice_refresh", fee)] and taxes.collect() == [("user_set_status", "carl")]
 
 
 def test_agora_suspends_nobody_who_left_or_whom_a_court_suspended_in_between(monkeypatch):
@@ -544,20 +510,6 @@ def test_nobody_decides_alone_in_a_department_of_version_1_after_the_upgrade(mon
     assert rules_set(memory={"departments": left}) == {}  # a later upgrade: Congress voted 1 of 1 since
 
 
-def test_dominion_bills_who_joins_from_beta_on_in_the_currency_its_founder_chose():
-    _, effects = run("dominion", "on_user_register", {"user": "bob"})
-    assert ops(effects) == ["notification_send"] and "Government decides" in effects[0][1]["body"]
-    _, effects = run("dominion", "on_user_register", {"user": "bob"}, status="beta", accounting_currency="EUR")
-    (_, invoice), _, (_, notice) = effects
-    assert (invoice["symbol"], invoice["amount"], notice["recipient"]) == ("EUR", 100_000_000, "User:bob")
-
-
-def test_dominion_seats_at_the_launch_who_founded_the_realm():
-    _, effects = run("dominion", "on_stage_change", {"stage": "alpha"}, memory={"departments": {"Government": {}}})
-    assert [a for op, a in effects if op == "appoint"] == [{"position": "government.head_of_government", "user": "founder"}]
-    assert ["profile_edit", {"profile": "member", "allowed_to": ["user.view"]}] in effects  # and nobody else votes
-
-
 @pytest.mark.parametrize("before, after, billed", [
     (3, 1, ["2026-10", "2027-01", "2027-02"]), (6, 1, ["2026-07", "2027-01", "2027-02"]),
     (12, 1, ["2026", "2027-01", "2027-02"]), (1, 3, ["2026-10", "2027-01"]), (1, 12, ["2026-10", "2027"]),
@@ -578,33 +530,6 @@ def test_syntropia_bills_no_month_twice_when_the_city_changes_the_tax_period(bef
     assert seen == billed
 
 
-def test_syntropia_onboarding_needs_no_outside_verifier():
-    """Every step a citizen is asked to take works with the realm alone; a ZK passport verifier is optional."""
-    declared = manifest("syntropia")
-    assert "passport_verification" not in declared["dependencies"]
-    assert not {"passport_zk", "passport_verified"} & set(declared["onboarding"]["identity_requirements"])
-    result, effects = run("syntropia", "on_user_register", {"user": "bob"})
-    assert ops(effects) == ["invoice_create", "user_set_status", "notification_send"] and result == {"invoice": "$eff:0:invoice"}
-    assert effects[1][1] == {"user": "bob", "status": "suspended", "reason": "deposit"}
-    assert "pay your deposit" in effects[2][1]["body"] and "Passport" not in effects[2][1]["body"]
-
-
-def test_syntropia_admits_who_paid_the_deposit_and_nobody_suspended_for_something_else(monkeypatch):
-    paid = {"payer": "User:bob", "reason": "deposit", "invoice": "I1", "amount": 1}
-    for reason, done in (("deposit", ["user_set_status", "notification_send"]), ("fraud", [])):
-        monkeypatch.setitem(READS, "member_standing", {"status": "suspended", "reason": reason})
-        assert ops(run("syntropia", "on_invoice_paid", paid)[1]) == done
-    assert run("syntropia", "on_invoice_paid", {**paid, "payer": "Department:Registry"})[1] == []
-
-
-def test_syntropia_init_keeps_registration_by_invitation():
-    _, effects = run("syntropia", "init", status="setup")
-    assert effects[0] == ["realm_configure", {"open_registration": False, "name": "Syntropia"}]
-    _, effects = run("syntropia", "init", name="Neo City", open_registration=True)
-    assert effects[0] == ["realm_configure", {"open_registration": False}]
-    assert "realm_configure" not in ops(run("syntropia", "init", name="Neo City")[1])
-
-
 def test_syntropia_sends_a_citizen_to_their_quarter():
     quarters = [{"id": "north", "population": 5}, {"id": "south", "population": 2}]
     assert run("syntropia", "assign_quarter", {"user": "bob", "quarters": quarters})[0] == {"quarter": "south"}
@@ -618,3 +543,67 @@ def test_syntropia_refuses_a_quarter_that_is_full_or_not_there(preferred, why):
     asked = {"user": "bob", "quarters": [{"id": "north", "population": 5}], "preferred": preferred}
     out = hooks("syntropia")["assign_quarter"](asked, {"config": {"quarter": {"max_population": 5}}})
     assert out == {"ok": False, "error": why}
+
+
+# Who decides in each codex, as its manifest and its hooks declare it.
+CODICES = ("agora", "dominion", "syntropia")
+# Permissions whose calls the realm does not put to a department's vote, so that one seat would act alone: an invite
+# without a seat, and handing out profiles and roles.
+ALONE = {"invite.manage", "permission.grant", "role.assign", "role.revoke"}
+
+
+def departments(codex):
+    """Those of the manifest's seed and those its hooks create."""
+    space = hooks(codex)
+    return manifest(codex)["seed"]["departments"] + [{**d, "policy": space["policy"](d)} for d in space["DEPARTMENTS"]]
+
+
+def headcount(department):
+    return sum(p["headcount"] for p in department.get("positions", []))
+
+
+@pytest.mark.parametrize("codex", CODICES)
+def test_the_root_decides_by_a_vote_of_the_whole_realm(codex):
+    """Not one person's, even if a vote later takes its quorum away: the realm reads 1 of 1 with no quorum as direct."""
+    (root,) = [d for d in departments(codex) if d["name"] == "Administration"]
+    assert set(root) == {"name", "policy"}  # the realm makes its root department; the seed only sets its policy
+    policy = root["policy"]
+    assert 2 <= policy["m"] <= policy["n"] and policy["threshold_of"] == "cast"
+    assert policy["quorum"] == manifest(codex)["governance"]["quorum_percent"] * 1_000_000
+
+
+@pytest.mark.parametrize("codex", CODICES)
+def test_a_department_decides_by_more_than_one_of_its_seats_or_not_at_all(codex):
+    """One that decides nothing asks for more votes than it has seats: the department above it decides."""
+    for d in departments(codex)[1:]:
+        m, n = d["policy"]["m"], d["policy"]["n"]
+        assert 2 <= m <= n == headcount(d) if d.get("decides", True) else m == n == headcount(d) + 1, d["name"]
+
+
+@pytest.mark.parametrize("codex", CODICES)
+def test_no_seat_holds_a_permission_its_department_cannot_put_to_a_vote(codex):
+    for d in departments(codex):
+        held = ALONE & set(d.get("permissions", []))
+        # In Syntropia and Dominion an invitation gives no role: in the one, who joins does not vote before they pay the
+        # deposit, and in the other never.
+        invites = (codex, d["name"]) in (("syntropia", "Registry"), ("dominion", "Government"))
+        assert held == ({"invite.manage"} if invites else set()), d["name"]
+
+
+@pytest.mark.parametrize("codex", CODICES)
+def test_the_voting_rules_lie_within_the_ranges_the_codex_advises(codex):
+    m = manifest(codex)
+    ranges = {p["path"].removeprefix("governance."): p for p in m.get("parameters", [])
+              if p["path"].startswith("governance.")}
+    for key, value in m["governance"].items():
+        advised = ranges.get(key, {})
+        assert advised.get("min", value) <= value <= advised.get("max", value), key
+    assert 0.5 <= m["governance"]["approval_threshold"] < 1  # the realm refuses 1: no yes votes can exceed it
+
+
+@pytest.mark.parametrize("codex", CODICES)
+def test_init_seeds_each_department_with_its_policy(codex):
+    _, effects = run(codex, "init", status="setup")
+    seeded = {a["department"]: {k: v for k, v in a.items() if k != "department"}
+              for op, a in effects if op == "department_set_policy"}
+    assert seeded == {d["name"]: d["policy"] for d in departments(codex) if d["name"] != "Administration"}

@@ -26,7 +26,7 @@ src/
 - **Helpers work on single cases, and decide nothing for the city.** The city elects them, pays them and removes them:
   - 3 **registrars** (Registry) check who somebody is, invite them and keep the register;
   - 3 **judges** (Justice) rule on disputes between citizens. Each needs a seat in Justice (`appoint`) and then one in a
-    court (`judge_appoint`), both by a vote of the city.
+    court (`judge_appoint`), both by a vote of the city. Every citizen can read the verdicts.
 - **The codex does what is routine:** it bills the fees and the taxes the city voted, pays the helpers and follows up late
   payments. No officer assesses a tax.
 
@@ -39,7 +39,7 @@ anything, not even on its own seats.
    more votes.
 2. You join with it, and wait: you can read, pay and bring a dispute, but not vote, propose or hold a seat.
 3. You pay the deposit (*a house in a zone*, `fees.deposit`), and vote from the next proposal on. With the deposit set to 0,
-   the invitation is enough.
+   or while the city has named no currency, the invitation is enough.
 
 From the launch on an invitation makes a citizen and gives no role, whoever made it, so no registrar can make another; a
 citizen who uses another one loses any role a vote gave them. An invitation to a seat takes a vote of the city, except those

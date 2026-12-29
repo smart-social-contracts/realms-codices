@@ -4,6 +4,7 @@ from ggg_sdk import hook, realm
 
 from .billing import start_billing
 from .debts import start_collecting
+from .launch import let_members
 from .payroll import start_payroll
 from .rule import watch_the_government
 from .settings import BILLING, EVERY, name_and_registration, older, vote_together
@@ -23,6 +24,7 @@ def init(args):
         set_voting_rules()
     create_departments()
     remember_version(older=keeps)
+    let_members()
     if launched:
         vote_together()
         realm.schedule(watch_the_government, EVERY)
