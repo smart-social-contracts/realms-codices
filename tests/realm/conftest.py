@@ -10,7 +10,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 BACKEND = pathlib.Path(os.environ.get("REALM_BACKEND", ROOT.parent / "src" / "realm_backend")).resolve()
 HARNESS = BACKEND.parents[1] / "tests" / "ggg"
 
-if all(importlib.util.find_spec(name) for name in ("cedarpy", "ic_python_db", "ic_python_repo")) and HARNESS.is_dir():
+if all(importlib.util.find_spec(name) for name in ("ic_python_db", "ic_python_repo")) and HARNESS.is_dir():
     sys.path.insert(0, str(HARNESS))
     spec = importlib.util.spec_from_file_location("ggg_conftest", HARNESS / "conftest.py")
     module = importlib.util.module_from_spec(spec)
