@@ -19,6 +19,7 @@ from test_every_codex import CODICES, MEMBERS, govern, settle
 expect = pytest.importorskip("playwright.sync_api").expect
 PORT, LEDGER = int(os.environ.get("PORT", 8391)), "ryjl3-tyaaa-aaaaa-aaaba-cai"  # the ICP ledger, as on the mainnet
 PROPOSAL = "[data-proposal-id]"
+JOIN_SCREEN = "# Before you join\n☐ I accept the rules of this realm"
 NET, SIZE = f"http://127.0.0.1:{PORT}", {"width": 1280, "height": 800}
 # A page around the realm's, as gos.earth has: it signs its member in, and says who that is and what happens.
 AROUND = """<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%%;font:20px system-ui;overflow:hidden}
@@ -86,6 +87,7 @@ class Site(Realm):
 
         local.op(local.require_state(), "setup_step", {"step": "tokens", "accounting_currency": "ICP",  # as the wizard does
                                                        "accounting_currency_decimals": 8, "token_canister_id": LEDGER})
+        local.op(local.require_state(), "host_join_screen", {"text": JOIN_SCREEN})  # as the host does
         settle(self, CODICES[self.codex][1])
 
     def show(self, **film):
