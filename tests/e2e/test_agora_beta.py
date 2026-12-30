@@ -11,7 +11,7 @@ PARLIAMENT = ["sara", "rosa", "raul", "rita"]  # four of the six seats: enough t
 OFFICERS = {"sara": ("Parliament", "speaker", 5000), **{n: ("Parliament", "representative", 4000) for n in PARLIAMENT[1:]}, "pablo": ("Government", "prime_minister", 5000),
             "tina": ("Economy", "treasurer", 4500), "julia": ("Justice", "judge", 5000)}
 JOINING = [*OFFICERS, "carl", "ada"]  # carl holds no office; ada is an administrator, whom Agora does not bill
-CITIZENS = ["founder", *OFFICERS, "carl"]  # once the realm has launched, its founder is a member like the others
+CITIZENS = [*OFFICERS, "carl"]  # not the founder: an administrator from Realms GOS 0.9.0 on, and billed before
 FUNDS = {"Parliament": "DEPT-PARLIAMENT", "Government": "DEPT-GOVERNMENT", "Economy": "DEPT-ECONOMY",
          "Justice": "DEPT-JUSTICE"}
 SALARIES = {name: salary * UNIT for name, (_, _, salary) in OFFICERS.items()}
@@ -75,12 +75,12 @@ def enter(realm, stage):
 
 def paid(realm):
     """What each member holds on the ledger, those with nothing left out."""
-    return {name: held for name in [*CITIZENS, "ada"] if (held := realm.purse(name))}
+    return {name: held for name in [*CITIZENS, "ada", "founder"] if (held := realm.purse(name))}
 
 
 def decide(realm, op, **args):
-    """The members vote for ``op``, in a vote of the whole realm: the founder last, who never pays and is
-    suspended in the story: the vote is over by then."""
+    """The members vote for ``op``, in a vote of the whole realm: the founder last, who never pays and before
+    Realms GOS 0.9.0 is suspended in the story: the vote is over by then."""
     joined = [n for n in ("nora",) if n in realm.people]  # she joins late in the story
     return realm.vote("", [*OFFICERS, "carl", "ada", *joined, "founder"], "proposal_create", title=op,
                       action={"op": op, "args": args})
@@ -97,7 +97,7 @@ def test_nobody_is_billed_or_paid_in_alpha(agora):
     asked = agora.ok("governance_update", "sara", voting_window=3600)["proposal"]
     assert agora.read("proposal_get", proposal=asked)["proposal"]["status"] == "voting"
     fund_departments(agora)
-    assert all(agora.invoices(name, "membership") == [] for name in [*CITIZENS, "ada"])
+    assert all(agora.invoices(name, "membership") == [] for name in [*CITIZENS, "ada", "founder"])
     assert paid(agora) == {}
     assert {f: agora.funds()[f] for f in FUNDS.values()} == dict.fromkeys(FUNDS.values(), SHARE)
 

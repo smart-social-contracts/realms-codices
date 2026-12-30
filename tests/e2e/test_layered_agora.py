@@ -14,7 +14,7 @@ EU, SPAIN = "eu", "eu/es"
 RECORD = "https://legislation.example.test/eu/record.json"
 AGORA = {f"{SPAIN}/{p.stem}": p.read_bytes() for p in sorted((TREE / "agora").glob("*.py"))}
 PARLIAMENT = ["sara", "rosa", "raul", "rita"]  # four of the six seats: enough to decide
-CITIZENS = ["founder", *PARLIAMENT, "carl", "tina"]
+CITIZENS = [*PARLIAMENT, "carl", "tina", "nora"]  # nora holds no office; the founder is an administrator, who is not billed
 DAY = 86400
 
 
@@ -35,9 +35,11 @@ class Spain:
                  token_canister_id=self.ledger.id)
         self.installs(AGORA, lambda args: realm.ok("codex_install", "founder", **args))
         realm.ok("department_set_policy", "founder", department="Administration", m=2, n=2)  # the launch asks for it
+        # Refused from Realms GOS 0.9.0 on, where the founder is one already.
+        realm.call("role_assign", {"user": self.net.people["founder"], "profile": "admin"}, sender=CONTROLLER)
         realm.ok("setup_launch", "founder")
         realm.ok("invite_create", "ctl", max_uses=20, code="CENSUS")
-        for name in CITIZENS[1:]:
+        for name in CITIZENS:
             realm.ok("realm_join", name, code="CENSUS")
 
     def status(self):
@@ -71,7 +73,7 @@ class Spain:
         return self.vote(PARLIAMENT, op, department="Parliament", **args)
 
     def everyone(self, op, **args):
-        return self.vote(CITIZENS, op, **args)
+        return self.vote([*CITIZENS, "founder"], op, **args)
 
     def hours(self, count):
         for _ in range(count):
@@ -151,24 +153,25 @@ def test_in_beta_the_members_are_billed_each_month_and_the_officers_paid(spain):
     spain.hours(2)
     assert [len(spain.invoices(n, "membership")) for n in CITIZENS] == [1] * len(CITIZENS)
     purse = {n: spain.ledger.balance(spain.net.people[n]) for n in CITIZENS}
-    assert purse == {"founder": 0, "sara": 5000 * UNIT, "rosa": 4000 * UNIT, "raul": 4000 * UNIT, "rita": 4000 * UNIT,
+    assert purse == {"nora": 0, "sara": 5000 * UNIT, "rosa": 4000 * UNIT, "raul": 4000 * UNIT, "rita": 4000 * UNIT,
                      "carl": 4000 * UNIT, "tina": 4500 * UNIT}
     spain.net.wait(31 * DAY)
     spain.hours(2)
     assert [len(spain.invoices(n, "membership")) for n in CITIZENS] == [2] * len(CITIZENS)
+    assert spain.invoices("founder", "membership") == [] and spain.ledger.balance(spain.net.people["founder"]) == 0
     assert FEE > 0 and spain.ledger.balance(spain.net.people["rosa"]) > 7000 * UNIT
 
 
 def test_who_does_not_pay_loses_the_vote_until_they_pay(spain):
     spain.net.wait(31 * DAY)
     spain.hours(3)
-    member = "from ggg import Member\nprint(Member[%r].status)" % spain.net.people["founder"]
+    member = "from ggg import Member\nprint(Member[%r].status)" % spain.net.people["nora"]
     assert spain.realm.shell(member).strip() == "suspended"
     for _ in range(3):
-        for i in spain.realm.ok("my_invoices", "founder", query=True)["invoices"]:
+        for i in spain.realm.ok("my_invoices", "nora", query=True)["invoices"]:
             if i["status"] in ("pending", "overdue"):
                 spain.ledger.mint(spain.realm.cid, int(i["amount"]), bytes.fromhex(i["pay_to"]["subaccount"]))
-                spain.realm.ok("invoice_check", "founder", invoice=i["id"])
+                spain.realm.ok("invoice_check", "nora", invoice=i["id"])
     spain.net.wait(1)  # the rights come back with the payment, not with the next run
     assert spain.realm.shell(member).strip() == "active"
 
