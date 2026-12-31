@@ -121,7 +121,7 @@ def since_billing():
 
 
 
-ROUND = 20  # invoices a step looks for in a run and reads at a time, so it acts on less than twice as many
+ROUND = 20  # payers a step looks for in a run and invoices it reads at a time; it acts on less than twice as many invoices
 PAGES = 50  # times a step reads in a run: with more, a realm of many debts would pass the limit of one message
 TAXES = ["membership", "registration", "TaxDeclaration"]
 DEBTS = TAXES + ["surcharge"]
@@ -212,16 +212,28 @@ def collect_taxes(args):
 def batch(places, step, status, before, runs=None, **filters):
     """The next unpaid invoices due before ``before``, of ``runs`` only if it gets them. ``step`` goes on from where it
     stopped in the last run, and after the last invoice from the first one again: old debts nobody pays do not hide the
-    new ones."""
-    found, cursor = [], places.get(step) or 1
+    new ones. It looks for ROUND payers, however many invoices each has, or for ROUND invoices where it asks for one payer."""
+    found, counted, cursor = [], set(), places.get(step) or 1
     for _ in range(PAGES):
         page = realm.call("invoice_due_list", **dict(filters, status=status, due_before=before, count=ROUND, **{"from": cursor}))
-        found += [i for i in page["invoices"] if runs is None or vouched(i, runs)]
+        more = [i for i in page["invoices"] if runs is None or vouched(i, runs)]
+        found += more
+        counted.update(i["id" if "payer" in filters else "payer"] for i in more)
         cursor = page.get("next")
-        if not cursor or len(found) >= ROUND:
+        if not cursor or len(counted) >= ROUND:
             break
     places[step] = cursor
-    return found
+    return found if len(found) < 2 * ROUND else shared(found)
+
+
+def shared(invoices):
+    """Fewer than twice ROUND of ``invoices``: one of each payer, then a second of each who has more, and so on. Which of a
+    payer's comes first changes with the time of the run, so that each has its turn."""
+    taken, ranked = {}, []
+    for i in sorted(invoices, key=lambda i: (place_of(i["id"]) + realm.now) ** 2 % 9973):  # a prime, so in no pattern
+        taken[i["payer"]] = taken.get(i["payer"], 0) + 1
+        ranked.append((taken[i["payer"]], len(ranked), i))
+    return [i for _, _, i in sorted(ranked)[:2 * ROUND - 1]]
 
 
 def debts_of(payer, status, before, runs):

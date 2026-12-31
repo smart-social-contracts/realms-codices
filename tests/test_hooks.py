@@ -44,11 +44,11 @@ def manifest(codex):
     return json.loads((ROOT / "codices" / codex / "manifest.json").read_text())
 
 
-def run(codex, fn, args=None, memory=None, voting=None, **realm):
+def run(codex, fn, args=None, memory=None, voting=None, now=1_790_000_000, **realm):
     declared, space = manifest(codex), hooks(codex)
     info = {"name": "", "status": "alpha", "accounting_currency": "REALM", "accounting_currency_decimals": 8,
             "is_capital": True, "open_registration": False, **realm}
-    out = space[fn](args or {}, {"config": declared, "now": 1_790_000_000, "today": "2026-09-21",
+    out = space[fn](args or {}, {"config": declared, "now": now, "today": "2026-09-21",
                                   "realm": info, "memory": memory or {}, "voting": voting or {"voting_window": 604800}})
     assert out["ok"], out
     assert {op for op, _ in out["effects"]} <= set(declared["capabilities"])
@@ -215,9 +215,9 @@ class Taxes:
                  and payer_status in (None, self.standing[r["payer"][5:]])]
         return {"invoices": found, "next": rows[count][0] if len(rows) > count else None}
 
-    def collect(self):
-        """One run: its effects, without the memory it keeps and the notices. The ledger ``answers`` or not."""
-        effects = run("agora", "collect_taxes", status="beta", memory=self.memory)[1]
+    def collect(self, hours=0):
+        """One run, ``hours`` from now: its effects, without the memory it keeps and the notices. The ledger ``answers`` or not."""
+        effects = run("agora", "collect_taxes", status="beta", memory=self.memory, now=NOW + 3600 * hours)[1]
         for a in [a for op, a in effects if op == "codex_remember"]:
             kept = json.loads(re.sub(r"\$eff:\d+:checked", "1", json.dumps(a["memory"]))) if self.answers else a["memory"]
             self.memory = {**self.memory, a["part"]: kept} if a.get("part") else kept
@@ -273,6 +273,33 @@ def test_old_debts_that_nobody_pays_do_not_hide_the_new_ones_from_agora(monkeypa
     taxes.rows[-1].update(surcharged=True, due_at=NOW - 31 * DAY)
     done = [what for _ in range(12) for what in taxes.collect() if what[1] in (fee, "carl")]
     assert done == [("invoice_refresh", fee), ("user_set_status", "carl")]
+
+
+def test_agora_follows_up_every_member_however_many_bills_one_has(monkeypatch):
+    taxes = Taxes(monkeypatch, erin="active", finn="active", hugo="suspended")
+    for _ in range(300):
+        taxes.bill(1, surcharged=False)
+        taxes.bill(1, status="pending")
+    late = [taxes.bill(1, "erin", surcharged=False), taxes.bill(1, "finn", status="pending"), taxes.bill(1, "hugo")]
+    done = taxes.collect()
+    assert {("invoice_surcharge", late[0]), ("invoice_refresh", late[1]), ("invoice_refresh", late[2])} < set(done)
+    assert len(done) == 39 + 39 + 1  # what it bills and asks about in a run stays under twice 20 in each step
+
+
+def test_agora_comes_to_each_of_the_many_bills_of_one_member(monkeypatch):
+    taxes = Taxes(monkeypatch, gina="suspended", hugo="suspended")
+    bills = {taxes.bill(1, user) for user in ["gina"] * 100 + ["hugo"] * 30}
+    asked = [taxes.collect(hour) for hour in range(50)]
+    assert {what for run in asked for _, what in run} == bills and {len(run) for run in asked} == {39}
+
+
+def test_agora_reads_no_more_of_one_members_bills_than_it_looks_for(monkeypatch):
+    taxes, pages = Taxes(monkeypatch, carl="suspended"), []
+    for _ in range(60):
+        taxes.bill(400)
+    monkeypatch.setitem(READS, "invoice_due_list", lambda **asked: pages.append(asked) or taxes.due(**asked))
+    paid = {"invoice": "INV-99", "payer": "User:carl", "reason": "membership"}
+    assert run("agora", "on_invoice_paid", paid, memory=taxes.memory)[0] == {"still": "in debt"} and len(pages) == 1
 
 
 def test_agora_gives_the_rights_back_only_for_a_debt_that_is_paid(monkeypatch):

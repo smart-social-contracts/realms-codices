@@ -1,6 +1,6 @@
 {
   "id": "syntropia",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "name": "Syntropia",
   "description": "A direct democracy for a new city built from scratch: any citizen proposes, all citizens decide, and nobody governs above them. Newcomers are invited once a registrar has checked who they are, and vote once their deposit is paid.",
   "repository": "https://github.com/smart-social-contracts/realms-codices/tree/main/codices/syntropia",

@@ -1,6 +1,6 @@
 {
   "id": "dominion",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "name": "Dominion",
   "description": "A dictatorship: one body, the Government, decides everything by a vote among its own members. Citizens do not vote.",
   "repository": "https://github.com/smart-social-contracts/realms-codices/tree/main/codices/dominion",
