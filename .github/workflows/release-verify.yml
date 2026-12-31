@@ -9,11 +9,14 @@ on:
         description: Release tag to check
         required: true
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     permissions:
       contents: write
-    uses: smart-social-contracts/.github/.github/workflows/verify-release.yml@main
+    uses: smart-social-contracts/.github/.github/workflows/verify-release.yml@2af93c7c80c384bfa28abf363f25f2f181df172e # main, 21 Dec 2026
     with:
       tag: ${{ github.event.release.tag_name || inputs.tag }}
       fingerprint: 6B7B038DEB77849F1F615E67CA38831314D6AA09

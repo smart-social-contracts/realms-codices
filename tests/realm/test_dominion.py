@@ -286,10 +286,10 @@ def test_a_realm_launched_as_a_direct_democracy_keeps_its_citizens_vote():
     for kept in rows(CodexMemory):
         kept.memory = {}
     rules = dict(Realm["1"].manifest_data["governance"])
-    assert propose("ana", *CITIZENS, op="codex_install", **package("dominion", version="2.0.1")) == "executed"
+    assert propose("ana", *CITIZENS, op="codex_install", **package("dominion", version="2.0.2")) == "executed"
     run("watch_the_government", 2)
     assert citizens_vote() and healthy() and Realm["1"].manifest_data["governance"] == rules
     assert [kept.memory["older"] for kept in rows(CodexMemory)] == [True]
-    assert propose("ana", *CITIZENS, op="codex_install", **package("dominion", version="2.0.2")) == "executed"
+    assert propose("ana", *CITIZENS, op="codex_install", **package("dominion", version="2.0.3")) == "executed"
     run("watch_the_government")
     assert citizens_vote()

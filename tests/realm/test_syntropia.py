@@ -225,7 +225,7 @@ def test_a_city_of_version_1_keeps_its_departments_and_its_administrators(city):
         memory.memory = {}
     ok("department_create", "ctl", department="Congress") if Department["Congress"] is None else None
     Department["Registry"] and propose("eva", *CITIZENS, op="role_assign", user="eva", profile="admin")
-    assert propose("eva", *CITIZENS, op="codex_install", **package("syntropia", version="2.0.1")) == "executed"
+    assert propose("eva", *CITIZENS, op="codex_install", **package("syntropia", version="2.0.2")) == "executed"
     assert "admin" in {p.id for p in User["eva"].profiles} and healthy()
-    assert ok("codex_status", "ctl")["codex"]["version"] == "2.0.1"
+    assert ok("codex_status", "ctl")["codex"]["version"] == "2.0.2"
     assert [m.memory.get("older") for m in rows(CodexMemory)] == [True]

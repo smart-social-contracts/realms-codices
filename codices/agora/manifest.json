@@ -1,6 +1,6 @@
 {
   "id": "agora",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "name": "Agora",
   "description": "A parliamentary democracy for an existing public administration moving its entire IT to Realms GOS (a 1-to-1 migration): Parliament, a Government with Economy under it, and Justice. The population already exists, so onboarding is by registration code or bulk/programmatic import — no ZK passport.",
   "repository": "https://github.com/smart-social-contracts/realms-codices/tree/main/codices/agora",
