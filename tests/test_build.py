@@ -3,6 +3,7 @@
 import hashlib
 import importlib.util
 import pathlib
+import re
 import runpy
 import sys
 import tarfile
@@ -72,3 +73,11 @@ def test_the_package_of_a_codex_is_written_where_asked(tmp_path, monkeypatch, ca
     with tarfile.open(path) as tar:
         assert [m.name for m in tar] == [f"{path.stem}/backend/hooks.py", f"{path.stem}/manifest.json"]
         assert tar.extractfile(f"{path.stem}/manifest.json").read() == (ROOT / "codices/dominion/manifest.json").read_bytes()
+
+
+@pytest.mark.parametrize("workflow", ["release.yml", "release-verify.yml"])
+def test_a_release_runs_what_a_commit_names(workflow):
+    text = (ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
+    assert "\npermissions:\n  contents: read\n" in text
+    used = re.findall(r"uses: +(?!\./)(\S+)", text)
+    assert used and all(re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", name) for name in used), used
