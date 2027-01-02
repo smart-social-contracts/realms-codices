@@ -1,7 +1,7 @@
 name: Test Codices
 
 # Whether the three codices work on a release of Realms GOS: the one below, or another given by hand
-# (gh workflow run test-codices.yml -f realms_gos=v0.9.0-rc1). Green means yes: the jobs say what was tried.
+# (gh workflow run test-codices.yml -f realms_gos=v0.9.0-rc4). Green means yes: the jobs say what was tried.
 on:
   push:
     branches: [main]
@@ -15,7 +15,7 @@ on:
 
 env:
   # The release the codices are for. To move to another, open a pull request here that changes this line.
-  REALMS_GOS: ${{ inputs.realms_gos || 'v0.9.0-rc1' }}
+  REALMS_GOS: ${{ inputs.realms_gos || 'v0.9.0-rc4' }}
 
 permissions:
   contents: read

@@ -213,7 +213,7 @@ the check.
 ## Check your changes
 
 ```
-git clone --depth 1 -b v0.9.0-rc1 https://github.com/smart-social-contracts/realms-gos.git /tmp/realms
+git clone --depth 1 -b v0.9.0-rc4 https://github.com/smart-social-contracts/realms-gos.git /tmp/realms
 pip install /tmp/realms/cli
 realms legislation check legislation
 ```

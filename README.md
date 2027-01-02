@@ -66,7 +66,7 @@ does, with keys of their own), and the setup wizard, which Realms GOS tests.
 ```bash
 pip install -r <realms-gos>/requirements.txt <realms-gos>/cli pytest pocket-ic==3.1.2 cryptography "cbor2<6" ic-py==1.0.1 \
   playwright && playwright install chromium                                                    # Python 3.10
-export REALMS_GOS=v0.9.0-rc1 REALM_BACKEND=<realms-gos>/src/realm_backend
+export REALMS_GOS=v0.9.0-rc4 REALM_BACKEND=<realms-gos>/src/realm_backend
 POCKET_IC_BIN=<pocket-ic> pytest tests/e2e/test_every_codex.py -k dominion                     # by script
 FILMS=films pytest tests/e2e/test_browser.py -k dominion                                       # in a browser
 ```
