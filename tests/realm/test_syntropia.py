@@ -3,8 +3,8 @@
 import pytest
 import world
 from api import codex as codices
-from core import auth, op
-from ggg import CodexMemory, Court, Department, Notification, Proposal, Realm, TaxDeclaration, TaxPolicy, Transfer, User, UserProfile
+from core import auth, legislation, op
+from ggg import CodexMemory, Court, Department, Extension, Notification, Proposal, Realm, TaxDeclaration, TaxPolicy, Transfer, User, UserProfile
 from kit import denied, later, ok, rows
 from town import DAY, FOUNDER, fire, found, give, healthy, holders, invoices, join, package, pay, propose, run, standing, vote
 
@@ -219,13 +219,66 @@ def test_the_taxes_of_a_bigger_city_are_billed_over_several_runs(city):
     assert billed == [50, 100, 134, 134, 134]
 
 
+def pages(**who):
+    """The pages a realm is launched with, for administrators only; or who gets each of them now."""
+    for page in () if Extension["vault"] else ("vault", "realm_settings", "admin_dashboard", "public_dashboard"):
+        Extension(id=page, version="1.0.0", status="installed", access=None if page == "public_dashboard" else {"profiles": ["admin"]})
+    return {e.id: (e.access or {}).get("profiles", []) for e in rows(Extension)}
+
+
+OPEN = {"vault": ["admin", "member"], "realm_settings": ["admin", "member"], "admin_dashboard": ["admin"], "public_dashboard": []}
+opens_pages = pytest.mark.skipif(legislation.refused_effect("extension_set_access", {}) is not None, reason="from Realms GOS 0.9.0 on")
+
+
+def test_from_the_launch_on_every_citizen_sees_the_treasury_and_proposes_a_payment():
+    found("syntropia")
+    join("eva")
+    assert "needs treasury.view" in denied("treasury_view", "eva")
+    ok("setup_launch", FOUNDER)
+    assert healthy() and "needs treasury.view" in denied("treasury_view", "eva")  # no vote before the deposit, nor this
+    pay("eva", "deposit")
+    assert ok("treasury_view", "eva")["funds"] is not None
+    assert "needs treasury.view" in denied("treasury_view", "somebody")
+    assert "treasury.manage" not in auth.permissions("eva")
+
+
+@opens_pages
+def test_from_the_launch_on_every_citizen_gets_the_pages_of_the_treasury_and_of_the_settings():
+    found("syntropia")
+    assert pages()["vault"] == ["admin"]
+    ok("setup_launch", FOUNDER)
+    assert healthy() and pages() == OPEN
+
+
+@pytest.mark.parametrize("launched_on", ["2.0.0", "dominion"])
+def test_a_city_that_launched_without_it_gets_the_view_of_the_treasury_once_with_the_new_version(launched_on):
+    found("syntropia" if launched_on == "2.0.0" else "dominion")
+    join("ana")
+    pages()
+    ok("setup_launch", FOUNDER)
+    later(60)
+    for memory in rows(CodexMemory):  # as 2.0.0 left it
+        memory.memory = {k: v for k, v in memory.memory.items() if k != "open"}
+    member, voters = UserProfile["member"], (FOUNDER,) if launched_on == "dominion" else (FOUNDER, "ana")
+    member.allowed_to = [p for p in member.allowed_to if p != "treasury.view"]
+    for page in ("vault", "realm_settings"):
+        Extension[page].access = {"profiles": ["admin"], "departments": []}
+    assert propose(FOUNDER, *voters, op="codex_install", **package("syntropia", version="2.0.2")) == "executed" and healthy()
+    assert {"treasury.view", "proposal.create", "proposal.vote", "resolution.query"} <= set(member.allowed_to)
+    if not opens_pages.args[0]:
+        assert pages() == OPEN
+    member.allowed_to = [p for p in member.allowed_to if p != "treasury.view"]  # the city takes it back
+    assert propose(FOUNDER, FOUNDER, "ana", op="codex_install", **package("syntropia", version="2.0.3")) == "executed" and healthy()
+    assert "treasury.view" not in member.allowed_to
+
+
 def test_a_city_of_version_1_keeps_its_departments_and_its_administrators(city):
     """As 1.3.1 left it: a Congress, and nothing remembered."""
     for memory in rows(CodexMemory):
         memory.memory = {}
     ok("department_create", "ctl", department="Congress") if Department["Congress"] is None else None
     Department["Registry"] and propose("eva", *CITIZENS, op="role_assign", user="eva", profile="admin")
-    assert propose("eva", *CITIZENS, op="codex_install", **package("syntropia", version="2.0.1")) == "executed"
+    assert propose("eva", *CITIZENS, op="codex_install", **package("syntropia", version="2.0.2")) == "executed"
     assert "admin" in {p.id for p in User["eva"].profiles} and healthy()
-    assert ok("codex_status", "ctl")["codex"]["version"] == "2.0.1"
+    assert ok("codex_status", "ctl")["codex"]["version"] == "2.0.2"
     assert [m.memory.get("older") for m in rows(CodexMemory)] == [True]

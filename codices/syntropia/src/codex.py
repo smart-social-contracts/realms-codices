@@ -17,13 +17,14 @@ from .launch import launch
 from .newcomers import admit, assign_quarter, on_user_register
 from .payroll import pay_salaries
 from .seats import on_seats_change
-from .setup import init
+from .setup import init, open_treasury
 from .taxes import bill_taxes, start_taxes
 
 
 @hook
 def on_stage_change(args):
     if launch():
+        open_treasury()
         start_counting()
         start_taxes()
     return enter(args.get("stage"))

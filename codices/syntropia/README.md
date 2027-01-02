@@ -23,6 +23,9 @@ src/
 - **All citizens, on everything.** A proposal can carry any act of the realm: a tax, a payment, a law, a new department, who
   is a registrar. It stays open for a week, or until all have voted, and passes with more yes than no votes and the quorum in
   `governance`.
+- **Every citizen sees what it is about.** From the launch on, citizens see the treasury and its page, where they propose a
+  payment, and the page of the realm's settings. Before Realms GOS 0.9.0 they open the two pages by a vote
+  (`extension_set_access`).
 - **Helpers work on single cases, and decide nothing for the city.** The city elects them, pays them and removes them:
   - 3 **registrars** (Registry) check who somebody is, invite them and keep the register;
   - 3 **judges** (Justice) rule on disputes between citizens. Each needs a seat in Justice (`appoint`) and then one in a
@@ -71,9 +74,9 @@ later one from the next period on. If the city changes how long a period is, the
   others, of another codex or made by the founder, give nothing. The city can give powers by a vote.
 - **After the launch**, a city that ran version 1, with its Congress and six departments, or another codex keeps its
   departments, their powers and its administrators until its citizens vote them away, and gets no new ones: the codex takes
-  no office from anybody. Where the citizens had no vote, as in Dominion, they get it. The city gets the monthly fees, the follow-up of late
-  payments and, for who joins from then on, the deposit before the vote. The codex pays the salaries of version 1's
-  departments, and there the department Economy goes on assessing the taxes.
+  no office from anybody. Where the citizens had no vote, as in Dominion, they get it, and with it the view of the treasury. The
+  city gets the monthly fees, the follow-up of late payments and, for who joins from then on, the deposit before the
+  vote. The codex pays the salaries of version 1's departments, and there the department Economy goes on assessing the taxes.
 
 ## Usage
 
