@@ -48,7 +48,7 @@ realms-gos checkout this repository is a submodule of.
 ## Do the codices work on a release of Realms GOS?
 
 [test-codices.yml](.github/workflows/test-codices.yml) answers it for every change, for the release that `REALMS_GOS` names
-there, and by hand for any other that is published, from v0.8.3 on: `gh workflow run test-codices.yml -f
+there, and by hand for any other that is published, from v0.9.0-rc1 on: `gh workflow run test-codices.yml -f
 realms_gos=v0.9.0`. The job `works` is green only if all others are. It runs Agora, Dominion and Syntropia one by one, twice:
 
 1. **By script** (`tests/e2e`), on the release's own wasm and a real token ledger, on PocketIC: a local Internet Computer whose
@@ -66,7 +66,7 @@ does, with keys of their own), and the setup wizard, which Realms GOS tests.
 ```bash
 pip install -r <realms-gos>/requirements.txt <realms-gos>/cli pytest pocket-ic==3.1.2 cryptography "cbor2<6" ic-py==1.0.1 \
   playwright && playwright install chromium                                                    # Python 3.10
-export REALMS_GOS=v0.8.3 REALM_BACKEND=<realms-gos>/src/realm_backend
+export REALMS_GOS=v0.9.0-rc4 REALM_BACKEND=<realms-gos>/src/realm_backend
 POCKET_IC_BIN=<pocket-ic> pytest tests/e2e/test_every_codex.py -k dominion                     # by script
 FILMS=films pytest tests/e2e/test_browser.py -k dominion                                       # in a browser
 ```

@@ -1,7 +1,7 @@
 name: Test Codices
 
 # Whether the three codices work on a release of Realms GOS: the one below, or another given by hand
-# (gh workflow run test-codices.yml -f realms_gos=v0.9.0-rc1). Green means yes: the jobs say what was tried.
+# (gh workflow run test-codices.yml -f realms_gos=v0.9.0-rc4). Green means yes: the jobs say what was tried.
 on:
   push:
     branches: [main]
@@ -9,13 +9,13 @@ on:
   workflow_dispatch:
     inputs:
       realms_gos:
-        description: 'Release of Realms GOS to test the codices on, such as v0.8.3 (empty: the one they are for)'
+        description: 'Release of Realms GOS to test the codices on, such as v0.9.0 (empty: the one they are for)'
         type: string
   workflow_call:
 
 env:
   # The release the codices are for. To move to another, open a pull request here that changes this line.
-  REALMS_GOS: ${{ inputs.realms_gos || 'v0.8.3' }}
+  REALMS_GOS: ${{ inputs.realms_gos || 'v0.9.0-rc4' }}
 
 permissions:
   contents: read
@@ -42,8 +42,7 @@ jobs:
           git -C ../realms-gos checkout -q FETCH_HEAD
 
       - name: Install what the realm's own tests need, and the realms CLI
-        # The CLI's `legislation` extra is cedarpy, which decides the forbids as Cedar does.
-        run: pip install -r ../realms-gos/requirements.txt pytest pytest-cov "../realms-gos/cli[legislation]"
+        run: pip install -r ../realms-gos/requirements.txt pytest pytest-cov ../realms-gos/cli
 
       - name: Run the hooks, and the layered codices on the realm's code in process
         # Coverage counts a file that no test loads, as 0 %, only in a folder named here. codices/common runs as part of
@@ -51,15 +50,6 @@ jobs:
         run: |
           REALM_BACKEND=../realms-gos/src/realm_backend pytest tests -q --ignore tests/e2e \
             $(printf -- '--cov=%s ' codices/*/backend scripts) --cov-report=term-missing --cov-fail-under=95
-
-      - name: Cedar analysis tools
-        # The Cedar CLI and cvc5 that prove no forbid errors, by version and checksum
-        # (scripts/cedar_tools.sh in realms-gos), cached under the versions they have.
-        uses: actions/cache@v4
-        with:
-          path: .cache/cedar-tools
-          key: cedar-tools-cli-4.14.1-cvc5-1.3.1
-      - run: ../realms-gos/scripts/cedar_tools.sh .cache/cedar-tools >> "$GITHUB_ENV"
 
       - name: Check legislation
         # The rules live in `realms legislation check`; this repository has no checker of its own.

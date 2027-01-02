@@ -213,42 +213,32 @@ the check.
 ## Check your changes
 
 ```
-git clone --depth 1 -b feat/layered-codex https://github.com/smart-social-contracts/realms-gos.git /tmp/realms
-pip install "/tmp/realms/cli[legislation]"
-/tmp/realms/scripts/cedar_tools.sh .cache/cedar-tools     # prints CEDAR_CLI=... and CVC5=...; export both
+git clone --depth 1 -b v0.9.0-rc4 https://github.com/smart-social-contracts/realms-gos.git /tmp/realms
+pip install /tmp/realms/cli
 realms legislation check legislation
 ```
 
 It holds the tree to the rules above, loads every realm's chapters the way the realm does and prints each
-refusal as `<source>/<subject_matter>.py:<line>: <reason>`. Then, for every forbid, it binds it to GGG's fact
-schema (the `F` rules), checks that Python and Cedar decide the same on generated facts, and proves with the
-Cedar CLI and cvc5 that Cedar never errors on it: Cedar skips a forbid that errors, so one that could would
-allow what it forbids. It runs the test cases. A refusal in a layer is printed once, though every realm
-below the layer runs it.
+refusal as `<source>/<subject_matter>.py:<line>: <reason>`. Then it binds every forbid to GGG's fact schema
+(the `F` rules), as the realm does, and runs the test cases. A refusal in a layer is printed once, though every
+realm below the layer runs it.
 
-The same command runs on every pull request here, with the realms-gos commit named in
-`.github/workflows/test-codices.yml`. To use a newer one, change that commit in a pull request.
-Without the Cedar tools the command stops and says so; `--no-analysis` goes without them, for a draft on a laptop.
+The same command runs on every pull request here, with the release of Realms GOS that `REALMS_GOS` names in
+`.github/workflows/test-codices.yml`. To use a newer one, change that line in a pull request.
 It reads each release's commit with git, so it needs the full history (`git fetch --unshallow`).
 
 ## What a change does
 
-On a pull request that changes `legislation/`, a comment says what the change does to every realm it reaches, proved
-with Cedar's symbolic analysis and not sampled:
+On a pull request that changes `legislation/`, a comment says what the change does to every realm it reaches:
 
-- what is **newly forbidden** and **newly allowed** for each operation, as a range where the difference is one
-  ("`code = "ibi_urban"`: rate more than 1.14 % and at most 1.24 % newly forbidden"), with the request that breaks
-  it otherwise, for the realm as it is and, for a change to a source, for each combination of the Boolean settings the
-  change reads;
-- an operation **nothing** can pass, a forbid that **never fires** and a forbid that **can error** (a failure), and a
-  forbid the others already cover (a warning);
-- the **flattened view** of the subject matters the change reaches, before and after, with the highest rate each cap allows;
-- the realms and subject matters it reaches, the **test cases**, and the generated Cedar.
+- the realms and subject matters it reaches, and the **test cases**;
+- the **flattened view** of the subject matters the change reaches, before and after;
+- the **diff of the forbids**, in their canonical text.
 
-A failure turns the check red. The analysis stops starting queries after 20 minutes: a realm it did not reach is
-listed as `not analysed (time budget)`, which is a failure too, so a pull request cannot pass on what was not
-analysed. A report longer than a comment holds is cut there, and the run's summary has it whole. To read the same
-report on your machine, with the Cedar tools of the section above:
+A codex that does not load and a test case that fails are failures, and turn the check red. The analysis starts no
+realm after 20 minutes: a realm it did not reach is listed as `not analysed (time budget)`, which is a failure too, so
+a pull request cannot pass on what was not analysed. A report longer than a comment holds is cut there, and the run's
+summary has it whole. To read the same report on your machine:
 
 ```
 realms legislation diff legislation --base <the commit your branch left> --head HEAD
@@ -272,7 +262,7 @@ must be one the realm can fetch (pushed to GitHub).
    ```
 
    `--sync-source` takes the records of the realms you sync from out of this tree's `releases.json`. Add
-   `--facts FILE` (GGG's fact schema) to print the Cedar of the forbids as well. Only committed files are read,
+   `--facts FILE` (GGG's fact schema) to list the forbids, bound to it, as well. Only committed files are read,
    never the working copy.
 2. **Write the change list.** `realms legislation propose` names the chapters to set or remove, their checksums
    and which codex it replaces, writes the **change list** and prints the address and checksum to submit as the
